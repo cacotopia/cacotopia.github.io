@@ -1,0 +1,12 @@
+# Artifact Hub repository metadata
+# https://artifacthub.io/docs/topics/repositories/#helm-charts-repositories
+#
+# 必须与 index.yaml 同级（即 helm 仓库 URL 路径下），AH 才能完成
+# verified publisher 校验。校验在下次仓库处理时生效；HTTP helm 仓库仅在
+# index.yaml 变化时才会重新处理，必要时在 AH 控制面板手动 Retry。
+repositoryID: b4cb4b43-5a7b-4c75-aae5-95a2609bfb59
+
+# owners 用于在 AH 控制面板认领仓库所有权，邮箱需与 AH 登录账号一致
+owners:
+  - name: cacotopia
+    email: cacotopia@126.com
