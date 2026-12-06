@@ -45,21 +45,26 @@ spec:
             - name: metrics
               containerPort: 8081
               protocol: TCP
+          # Probes must hit the metrics listener (port "metrics", :8081), not
+          # the main API server: its public-host guard answers 404 when the
+          # Host header (pod IP from kubelet) does not match publicUrl.
+          # /healthz = process alive; /readyz = DB and Redis pings pass.
           startupProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: metrics
             periodSeconds: 5
             failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /healthz
-              port: http
+              path: /readyz
+              port: metrics
             periodSeconds: 10
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: metrics
             periodSeconds: 20
           volumeMounts:
             {{- include "omnara.memoryVolumeMount" . | nindent 12 }}
