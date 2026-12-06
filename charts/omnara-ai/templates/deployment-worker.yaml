@@ -68,11 +68,13 @@ spec:
               port: metrics
             periodSeconds: 5
             failureThreshold: 30
+          # /readyz only returns 200 once DB and Redis pings succeed
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: metrics
             periodSeconds: 10
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /healthz
