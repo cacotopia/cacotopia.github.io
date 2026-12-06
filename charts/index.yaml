@@ -122,6 +122,29 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/ceph-exporter-1.0.0.tgz
     version: 1.0.0
+  crewai:
+  - apiVersion: v2
+    appVersion: 0.121.1
+    created: "2026-12-06T00:47:32.344633343Z"
+    description: CrewAI Enterprise Helm Chart - Deploy AI agent workflows to Kubernetes
+    digest: dd41f6fac101b6fb08b3e8eb86cb191edc82de6f519dc19b7c90249a2196f850
+    home: https://github.com/FeLiNa22/homeserver/tree/main/charts/crewai
+    icon: https://raulpatel.com/images/raul.svg
+    keywords:
+    - kubernetes
+    - crewai
+    - ai
+    - agents
+    - llm
+    maintainers:
+    - name: raulpatel
+      url: https://raulpatel.com
+    name: crewai
+    sources:
+    - https://github.com/crewAIInc/crewAI
+    urls:
+    - https://cacotopia.github.io/charts/crewai-1.1.5.tgz
+    version: 1.1.5
   dejavu:
   - apiVersion: v2
     appVersion: 3.4.0
@@ -1670,6 +1693,28 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/node-exporter-servicemonitor-1.0.0.tgz
     version: 1.0.0
+  openclaw:
+  - apiVersion: v2
+    appVersion: 2026.2.22
+    created: "2026-12-06T00:47:32.345320416Z"
+    description: OpenClaw Personal AI Assistant Helm Chart
+    digest: 13fb21e11757b32462570264a8a077bcf247f02c58dcea2ae9fcfbcff3427efc
+    home: https://github.com/FeLiNa22/helm/tree/main/charts/openclaw
+    icon: https://openclaw.ai/favicon.ico
+    keywords:
+    - kubernetes
+    - openclaw
+    - ai
+    - assistant
+    maintainers:
+    - name: raulpatel
+      url: https://raulpatel.com
+    name: openclaw
+    sources:
+    - https://github.com/openclaw/openclaw
+    urls:
+    - https://cacotopia.github.io/charts/openclaw-1.0.3.tgz
+    version: 1.0.3
   perfino:
   - apiVersion: v2
     appVersion: 3.2.1
@@ -1694,6 +1739,42 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/perfino-2.0.0.tgz
     version: 2.0.0
+  postiz-app:
+  - apiVersion: v2
+    appVersion: 1.3.0
+    created: "2026-12-06T00:47:32.358760534Z"
+    dependencies:
+    - condition: postgresql.enabled
+      name: postgresql
+      repository: https://charts.bitnami.com/bitnami
+      version: 15.5.28
+    - condition: redis.enabled
+      name: redis
+      repository: https://charts.bitnami.com/bitnami
+      version: 20.1.0
+    description: A Social Media Scheduling App
+    digest: f334180e2d406497ad32b61ada9bfa2fa149f698e8e228202736192ca274d0ae
+    home: https://postiz.com
+    keywords:
+    - social media
+    - marketing
+    - scheduling
+    - queue
+    maintainers:
+    - email: offendingcommit@gmail.com
+      name: jonathan-irvin
+      url: https://linktr.ee/offendingcommit
+    - email: contact@jread.com
+      name: jamesread
+      url: http://jread.com
+    name: postiz-app
+    sources:
+    - https://github.com/gitroomhq/postiz-app
+    - https://github.com/gitroomhq/postiz-helmchart
+    type: application
+    urls:
+    - https://cacotopia.github.io/charts/postiz-app-1.0.5.tgz
+    version: 1.0.5
   seata-server:
   - annotations:
       artifacthub.io/changes: |
@@ -2240,4 +2321,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2022-09-15T21:09:27.9916184+08:00"
+generated: "2026-12-06T00:47:32.343781624Z"
