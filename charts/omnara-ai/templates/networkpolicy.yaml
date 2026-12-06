@@ -19,7 +19,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace | quote }}
-        # 同命名空间内本 release 的 Pod（worker/maintenance/web 经 ClusterIP 内网调用 api）
+        # Pods of this release in the same namespace (worker/maintenance/web call the API internally via ClusterIP)
         - podSelector:
             matchLabels:
               {{- include "omnara.selectorLabels" . | nindent 14 }}
@@ -45,7 +45,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace | quote }}
-        # 同命名空间内本 release 的 Pod 互访
+        # Pod-to-pod traffic from this release within the same namespace
         - podSelector:
             matchLabels:
               {{- include "omnara.selectorLabels" . | nindent 14 }}
@@ -77,7 +77,8 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # 同命名空间内本 release Pod 互访（与入口策略配套，保证组件间调用不被 egress 拦截）
+    # Pod-to-pod traffic within this release in the same namespace (paired with
+    # the ingress policies so inter-component calls are not blocked by egress)
     - to:
         - podSelector:
             matchLabels:

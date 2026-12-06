@@ -1,17 +1,21 @@
 # =============================================================================
 # Omnara Helm Chart
-# 最小可用部署：填好 secrets 段 + ingress.hosts + memory 卷，然后 helm install。
-# 生产务必 unset OMNARA_ALLOW_INSECURE_DEV_DEFAULTS（本 Chart 从不设置它）。
+# Minimum viable deployment: fill in the secrets section + ingress.hosts +
+# memory volume, then run helm install.
+# In production make sure OMNARA_ALLOW_INSECURE_DEV_DEFAULTS is unset (this
+# chart never sets it).
 # =============================================================================
 
-# 公开应用 origin（只有 scheme + host，无路径）。三个后端服务会收到同一个值。
+# Public application origin (scheme + host only, no path). All three backend
+# services receive the same value.
 publicUrl: "https://omnara.example.com"
-# API 对外地址（含版本路径）。留空 = publicUrl + /api/v1。
+# Public API URL (including the version path). Empty = publicUrl + /api/v1.
 publicApiUrl: ""
 
 image:
   registry: ghcr.io/omnara-ai
-  # 留空则回退到 Chart.yaml 的 appVersion（已钉到具体版本，可复现/可回滚）
+  # Empty falls back to Chart.yaml appVersion (pinned to a concrete release,
+  # reproducible and rollback-safe)
   tag: ""
   pullPolicy: IfNotPresent
 
@@ -20,15 +24,16 @@ nameOverride: ""
 fullnameOverride: ""
 
 # -----------------------------------------------------------------------------
-# 非敏感配置（写入 ConfigMap）
+# Non-sensitive configuration (written to the ConfigMap)
 # -----------------------------------------------------------------------------
 config:
   logLevel: "info"
   billingUrl: ""
-  # 访问内网模型服务 / MCP / webhook 时填写，例如 "10.0.5.0/24,192.168.1.20:11434"
+  # Set when reaching intranet model services / MCP / webhooks,
+  # e.g. "10.0.5.0/24,192.168.1.20:11434"
   privateEndpointCidrs: ""
   webFetchPrivateCidrs: ""
-  # 反代跳点 CIDR，用于 auth 限流拿到真实客户端 IP
+  # Reverse-proxy hop CIDRs; used by auth rate limiting to get the real client IP
   trustedProxyCidrs: ""
   daemonReleaseUrl: "https://github.com/omnara-ai/omnara/releases/download/omnarad-stable"
   daemonExtraDownloadHosts: "release-assets.githubusercontent.com"
@@ -49,18 +54,21 @@ config:
   modelPricesUrl: "https://raw.githubusercontent.com/pydantic/genai-prices/main/prices/new_data/v2/data.json"
 
 # -----------------------------------------------------------------------------
-# 敏感配置（写入 Secret）
-# 设置 secrets.existingSecret 后，本 Chart 不再创建 Secret，由 External Secrets
-# 等外部系统提供同名 Secret；该 Secret 必须包含本段列出的全部键。
+# Sensitive configuration (written to the Secret)
+# When secrets.existingSecret is set, this chart does not create a Secret; an
+# external system such as External Secrets provides the same-named Secret,
+# which must contain every key listed in this section.
 # -----------------------------------------------------------------------------
 secrets:
   existingSecret: ""
   databaseUrl: "postgres://omnara:CHANGE-ME@postgres:5432/omnara?sslmode=require"
   redisUrl: "redis://valkey:6379/0"
-  # openssl rand -base64 32 生成；形如 {"v1":"<base64-32-byte>"}
+  # Generate with `openssl rand -base64 32`; JSON string shaped like
+  # {"v1":"<base64-32-byte>"}, an equivalent YAML map (v1: <base64>) is also
+  # accepted; placeholders/invalid base64 fail at render time
   secretEncryptionKeys: ""
   secretEncryptionActiveKeyId: ""
-  # openssl rand -base64 32，API 与 worker 必须一致
+  # openssl rand -base64 32; must be identical on the API and the worker
   skillDownloadSigningKey: ""
   safetyIdentifierKey: ""
   smtpUsername: ""
@@ -71,26 +79,32 @@ secrets:
   blobS3:
     bucket: "omnara"
     region: "us-east-1"
-    # 留空则走 AWS 默认凭证链（IRSA）；RustFS/MinIO 需填 http(s) endpoint
+    # Empty uses the AWS default credential chain (e.g. IRSA);
+    # RustFS/MinIO require an http(s) endpoint
     endpoint: ""
     accessKeyId: ""
     secretAccessKey: ""
     usePathStyle: "1"
 
 # -----------------------------------------------------------------------------
-# 共享内存卷：API / worker / maintenance 三方必须挂同一个 RWX 卷
-# 底层需支持 advisory lock + atomic rename + 大小写敏感 + fsync
+# Shared memory volume: API / worker / maintenance must mount the same RWX
+# volume. The backing filesystem must support advisory locks, atomic rename,
+# case-sensitive paths and fsync.
 # -----------------------------------------------------------------------------
 memory:
   existingClaim: ""
   mountPath: "/var/lib/omnara/memory"
   accessMode: "ReadWriteMany"
+  # Must name a StorageClass that exists in the cluster and supports RWX;
+  # empty uses the cluster default SC. With no default SC, or a typo in the
+  # name, the PVC stays Pending forever (storageClassName is immutable on a
+  # PVC: delete the unbound PVC and recreate it)
   storageClass: ""
   size: "20Gi"
   subPath: ""
 
 # -----------------------------------------------------------------------------
-# 一次性任务
+# One-off jobs
 # -----------------------------------------------------------------------------
 migrate:
   backoffLimit: 3
@@ -105,12 +119,12 @@ bucketInit:
     tag: "8.10.1"
     pullPolicy: IfNotPresent
   backoffLimit: 3
-  # compose 里同时创建 omnara 和 omnara-test
+  # compose creates both omnara and omnara-test
   extraBuckets:
     - "omnara-test"
 
 # -----------------------------------------------------------------------------
-# 长驻服务
+# Long-running services
 # -----------------------------------------------------------------------------
 api:
   replicaCount: 2
@@ -131,7 +145,8 @@ worker:
   backgroundToolCapacity: 8
   eventWebhookConcurrency: 128
   eventWebhookPerOrgConcurrency: 128
-  # SIGTERM 后排空时间；terminationGracePeriodSeconds 至少 = drainTimeout + 10s
+  # Drain window after SIGTERM; terminationGracePeriodSeconds must be at
+  # least drainTimeout + 10s
   drainTimeout: "20s"
   terminationGracePeriodSeconds: 30
   resources: {}
@@ -139,8 +154,9 @@ worker:
   nodeSelector: {}
   tolerations: []
   affinity: {}
-  # 脚本编辑需要非 root + SYS_CHROOT + no_new_privs=false。
-  # K8s 中 allowPrivilegeEscalation: false 会开启 no_new_privs，故这里必须为 true。
+  # Script editing requires non-root + SYS_CHROOT + no_new_privs=false.
+  # In Kubernetes, allowPrivilegeEscalation: false enables no_new_privs,
+  # so this must stay true.
   securityContext:
     allowPrivilegeEscalation: true
     capabilities:
@@ -172,15 +188,18 @@ podSecurityContext:
     type: RuntimeDefault
 
 # -----------------------------------------------------------------------------
-# Ingress：替代 compose 的 gateway 容器
+# Ingress: replaces the compose gateway container
 # -----------------------------------------------------------------------------
 ingress:
   enabled: true
   className: "nginx"
+  # Empty (null/[]) falls back to the host derived from publicUrl; if neither
+  # provides a host, rendering fails to avoid producing an invalid Ingress
+  # without rules/defaultBackend that the API would reject
   hosts:
     - "omnara.example.com"
   tls: []
-  # Host 必须原样透传，API 会校验 Host 头
+  # The Host header must be passed through unchanged; the API validates it
   forceHostHeader: true
   apiPrefixes:
     - /api
@@ -195,9 +214,10 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
 
 # -----------------------------------------------------------------------------
-# 加固项（第三步）
-# 注意：HPA 按 CPU 利用率伸缩，开启前必须给 api/worker 配 resources.requests.cpu，
-# 否则利用率无法计算，模板会在渲染时直接 fail（见 templates/validate.yaml）
+# Hardening features
+# Note: HPA scales on CPU utilization, so resources.requests.cpu must be set
+# for api/worker before enabling it; otherwise utilization cannot be computed
+# and the template fails at render time (see templates/validate.yaml)
 # -----------------------------------------------------------------------------
 autoscaling:
   enabled: false
@@ -216,18 +236,22 @@ serviceMonitor:
   namespace: ""
   labels: {}
 
-# 中断预算：覆盖 api/worker/web 三个多副本组件（maintenance 单副本不创建，
-# 否则会完全阻止自愿驱逐）。仅当对应组件副本数 >=2 时有意义
+# Disruption budget: covers the three multi-replica components
+# api/worker/web (maintenance is single-replica and intentionally excluded,
+# otherwise voluntary eviction would be fully blocked). Only meaningful when
+# the corresponding component has >= 2 replicas
 podDisruptionBudget:
   enabled: false
   minAvailable: 1
-  # 也可改用 maxUnavailable，设置后优先于 minAvailable
+  # maxUnavailable may be used instead; when set it takes precedence over minAvailable
   maxUnavailable: ""
 
 networkPolicy:
   enabled: false
   ingressControllerNamespace: "ingress-nginx"
-  # 留空只创建入口策略，不限制 egress；填写后仅允许 DNS + 同命名空间本 release
-  # Pod 互访 + 这些 CIDR。PostgreSQL/Valkey/S3 若在集群内且不在本命名空间，
-  # 必须把对应 Pod/Service CIDR 加进来，否则连不通
+  # Empty creates ingress policies only and does not restrict egress; when
+  # set, egress is limited to DNS + same-namespace pods of this release +
+  # these CIDRs. If PostgreSQL/Valkey/S3 run in-cluster outside this
+  # namespace, their Pod/Service CIDRs must be added here or connectivity
+  # will break
   allowedEgressCidrs: []

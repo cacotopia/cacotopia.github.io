@@ -19,7 +19,7 @@ spec:
         {{- include "omnara.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: worker
     spec:
-      # 至少为 OMNARA_WORKER_DRAIN_TIMEOUT + 10s（默认 20s + 10s = 30s）
+      # Must be at least OMNARA_WORKER_DRAIN_TIMEOUT + 10s (default 20s + 10s = 30s)
       terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
@@ -35,6 +35,8 @@ spec:
             {{- include "omnara.configEnvFrom" . | nindent 12 }}
             {{- include "omnara.secretEnvFrom" . | nindent 12 }}
           env:
+            - name: OMNARA_MEMORY_DIR
+              value: {{ .Values.memory.mountPath | quote }}
             - name: OMNARA_WORKER_CAPACITY
               value: {{ .Values.worker.capacity | quote }}
             - name: OMNARA_WORKER_CLAIM_CONCURRENCY

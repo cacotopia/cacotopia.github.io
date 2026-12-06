@@ -1,6 +1,6 @@
-# CI 测试值：让 chart-ci 的 lint/template 覆盖所有可选功能分支
-# （ServiceMonitor、NetworkPolicy、HPA、bucketInit hook）并满足必填校验。
-# 仅用于流水线，非生产配置。
+# CI test values: let chart-ci lint/template cover every optional feature
+# branch (ServiceMonitor, NetworkPolicy, HPA, bucketInit hook) while satisfying
+# the required-value validation. Pipeline use only, not a production config.
 publicUrl: "https://omnara.example.com"
 
 secrets:
@@ -28,7 +28,7 @@ networkPolicy:
 autoscaling:
   enabled: true
 
-# HPA 按 CPU 利用率伸缩，必须提供 request，validate.yaml 会强制
+# HPA scales on CPU utilization, so requests are mandatory; validate.yaml enforces this
 api:
   resources:
     requests:

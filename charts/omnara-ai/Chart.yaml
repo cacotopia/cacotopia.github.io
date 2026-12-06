@@ -2,10 +2,11 @@ apiVersion: v2
 name: omnara
 description: Self-hosted Omnara control plane on Kubernetes
 type: application
-version: 0.1.0
-# 与 ghcr.io/omnara-ai/omnara-* 镜像标签对齐；image.tag 留空时回退到此值
+version: 0.1.1
+# Aligned with the ghcr.io/omnara-ai/omnara-* image tags; image.tag falls back
+# to this value when left empty
 appVersion: "v0.2.35"
-# 目标集群 Kubernetes >= 1.27（networking.k8s.io/v1 Ingress、autoscaling/v2 HPA）
+# Target clusters: Kubernetes >= 1.27 (networking.k8s.io/v1 Ingress, autoscaling/v2 HPA)
 kubeVersion: ">=1.27-0"
 home: https://www.omnara.com
 icon: https://raw.githubusercontent.com/omnara-ai/omnara/main/docs/logo/omnara-logo.svg

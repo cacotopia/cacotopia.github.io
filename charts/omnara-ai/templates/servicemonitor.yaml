@@ -15,8 +15,9 @@ spec:
   namespaceSelector:
     matchNames:
       - {{ .Release.Namespace }}
-  # 只选择显式暴露 metrics 端口的 Service（api/worker/maintenance），
-  # web Service 没有 metrics 端口，不能被选中否则 Prometheus 抓取报错
+  # Only select Services that explicitly expose a metrics port
+  # (api/worker/maintenance); the web Service has no metrics port and must not
+  # be selected or Prometheus scrape jobs will fail
   selector:
     matchLabels:
       {{- include "omnara.selectorLabels" . | nindent 6 }}
