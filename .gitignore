@@ -3,3 +3,7 @@
 
 # helm dependency update 拉取的依赖包，由 CI 重新构建，不入库
 charts/*/charts/
+
+# Python（落地页生成器）
+__pycache__/
+*.pyc
