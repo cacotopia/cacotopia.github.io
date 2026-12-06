@@ -32,10 +32,12 @@ spec:
           envFrom:
             {{- include "omnara.configEnvFrom" . | nindent 12 }}
             {{- include "omnara.secretEnvFrom" . | nindent 12 }}
-          {{- with .Values.api.extraEnv }}
           env:
+            - name: OMNARA_MEMORY_DIR
+              value: {{ .Values.memory.mountPath | quote }}
+            {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

@@ -71,6 +71,12 @@ Secrets or similar; it must contain every `OMNARA_*` key that
 `templates/secret.yaml` would have created. In this mode all built-in secret
 validation is skipped.
 
+Render-time validation rejects placeholders (`REPLACE_ME`/`CHANGE-ME`),
+non-base64 key material, malformed `secretEncryptionKeys` (JSON string or
+YAML map), and an active key id absent from the key map. The three components
+mounting the memory PVC (api/worker/maintenance) automatically receive
+`OMNARA_MEMORY_DIR` pointing at `memory.mountPath`.
+
 ## Ingress
 
 The Ingress replaces the compose gateway container. API prefixes
@@ -78,7 +84,9 @@ The Ingress replaces the compose gateway container. API prefixes
 service, everything else to the web service. Point DNS at
 `ingress.hosts` and provide TLS certificates; the API validates the Host
 header, so the nginx `upstream-vhost` annotation is added automatically when
-`ingress.forceHostHeader` is enabled.
+`ingress.forceHostHeader` is enabled. When `ingress.hosts` is empty, the host
+is derived from `publicUrl`; if neither provides a host, rendering fails fast
+instead of producing an Ingress without rules.
 
 ## Hardening features
 

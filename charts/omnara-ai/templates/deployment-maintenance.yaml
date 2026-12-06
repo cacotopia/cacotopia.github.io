@@ -31,6 +31,8 @@ spec:
             {{- include "omnara.configEnvFrom" . | nindent 12 }}
             {{- include "omnara.secretEnvFrom" . | nindent 12 }}
           env:
+            - name: OMNARA_MEMORY_DIR
+              value: {{ .Values.memory.mountPath | quote }}
             - name: OMNARA_MAINTENANCE_INTERVAL
               value: {{ .Values.maintenance.interval | quote }}
             {{- with .Values.maintenance.extraEnv }}

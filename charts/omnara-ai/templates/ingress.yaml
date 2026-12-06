@@ -1,6 +1,10 @@
 {{- if .Values.ingress.enabled }}
 {{- $fullname := include "omnara.fullname" . }}
 {{- $publicHost := (urlParse .Values.publicUrl).host }}
+{{- /* Explicit hosts take precedence; when empty (null/[]) fall back to the
+     host derived from publicUrl. If neither provides a host,
+     omnara.validateValues fails at render time. */ -}}
+{{- $hosts := .Values.ingress.hosts | default (list $publicHost) }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -21,7 +25,7 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   rules:
-    {{- range .Values.ingress.hosts }}
+    {{- range $hosts }}
     - host: {{ . | quote }}
       http:
         paths:
