@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'charts/**'
+      - 'scripts/**'
       - '.github/workflows/chart-ci.yml'
   push:
     branches: [master]
     paths:
       - 'charts/**'
+      - 'scripts/**'
       - '.github/workflows/chart-ci.yml'
 
 # 只读校验，不需要写权限
@@ -101,3 +103,6 @@ jobs:
               | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
             echo "    $name rendered and schema-validated OK"
           done
+
+      - name: Check landing page is up to date
+        run: python3 scripts/generate_index_html.py --check

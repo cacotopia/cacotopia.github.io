@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cacotopia Helm charts</title>
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --border: #d0d7de;
+      --accent: #0969da; --code-bg: #f6f8fa; --hover: #f6f8fa;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --border: #30363d;
+        --accent: #58a6ff; --code-bg: #161b22; --hover: #161b22;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 2rem 1.25rem 4rem; background: var(--bg); color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif; line-height: 1.55;
+    }
+    main { max-width: 68rem; margin: 0 auto; }
+    h1 { margin: 0 0 .35rem; font-size: 1.9rem; }
+    h2 { margin: 2.2rem 0 .8rem; font-size: 1.25rem; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      background: var(--code-bg); border-radius: 6px;
+    }
+    pre { padding: 1rem 1.1rem; overflow-x: auto; border: 1px solid var(--border); }
+    .muted { color: var(--muted); font-size: .92em; }
+    #filter {
+      width: 100%; max-width: 26rem; padding: .55rem .8rem; margin: .4rem 0 1rem;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+      color: var(--fg); font-size: 1rem;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .65rem .8rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    tbody tr:hover { background: var(--hover); }
+    .chart-name { font-weight: 600; }
+    .chart-desc { margin: .15rem 0 .35rem; max-width: 44rem; }
+    .versions summary { cursor: pointer; color: var(--accent); font-size: .88em; }
+    .versions ul { margin: .5rem 0 .25rem; padding-left: 1.2rem; }
+    .versions li { margin: .2rem 0; font-size: .92em; }
+    footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>cacotopia Helm charts</h1>
+  <p class="muted">Helm charts for Kubernetes, hosted on GitHub Pages.</p>
+
+  <h2>Install</h2>
+  <pre><code>helm repo add cacotopia https://cacotopia.github.io/charts/
+helm repo update
+helm search repo cacotopia
+helm install my-release cacotopia/&lt;chart-name&gt;</code></pre>
+
+  <h2>Charts</h2>
+  <input id="filter" type="search" placeholder="Filter by chart name or description…"
+         aria-label="Filter charts" autocomplete="off">
+  <table>
+    <thead>
+      <tr><th>Chart</th><th>Latest version</th><th>App version</th></tr>
+    </thead>
+    <tbody>
+      <tr class="chart-row" data-name="alertmanager2es" data-desc="chart for the alertmanager2es">
+        <td><div class="chart-name"><a href="https://github.com/ygqygq2/alertmanager2es" target="_blank" rel="noopener">alertmanager2es</a></div><div class="chart-desc muted">Chart for the alertmanager2es</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/alertmanager2es-2.0.0.tgz">2.0.0</a> <span class="muted">· app 0.0.3</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/alertmanager2es-1.0.0.tgz">1.0.0</a> <span class="muted">· app 0.0.3</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>0.0.3</code></td>
+      </tr>
+      <tr class="chart-row" data-name="apisix-dashboard" data-desc="a helm chart for apache apisix dashboard">
+        <td><div class="chart-name">apisix-dashboard</div><div class="chart-desc muted">A Helm chart for Apache APISIX Dashboard</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/apisix-dashboard-0.6.1.tgz">0.6.1</a> <span class="muted">· app 2.13.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.6.1</code></td>
+        <td><code>2.13.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="bookstack" data-desc="bookstack是基于mindoc的一款针对it团队开发的简单好用的文档管理系统。">
+        <td><div class="chart-name"><a href="https://www.bookstack.cn" target="_blank" rel="noopener">bookstack</a></div><div class="chart-desc muted">BookStack是基于Mindoc的一款针对IT团队开发的简单好用的文档管理系统。</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/bookstack-2.0.0.tgz">2.0.0</a> <span class="muted">· app v2.1</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/bookstack-1.0.0.tgz">1.0.0</a> <span class="muted">· app v2.1</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>v2.1</code></td>
+      </tr>
+      <tr class="chart-row" data-name="ceph-exporter" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/digitalocean/ceph_exporter/" target="_blank" rel="noopener">ceph-exporter</a></div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/ceph-exporter-1.0.0.tgz">1.0.0</a> <span class="muted">· app 2.0.1-luminous</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.0.0</code></td>
+        <td><code>2.0.1-luminous</code></td>
+      </tr>
+      <tr class="chart-row" data-name="crewai" data-desc="crewai enterprise helm chart - deploy ai agent workflows to kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/FeLiNa22/homeserver/tree/main/charts/crewai" target="_blank" rel="noopener">crewai</a></div><div class="chart-desc muted">CrewAI Enterprise Helm Chart - Deploy AI agent workflows to Kubernetes</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.github.io/charts/crewai-1.1.5.tgz">1.1.5</a> <span class="muted">· app 0.121.1</span> <span class="muted">2026-12-06</span></li></ul></details></td>
+        <td><code>1.1.5</code></td>
+        <td><code>0.121.1</code></td>
+      </tr>
+      <tr class="chart-row" data-name="dejavu" data-desc="dejavu is the missing web ui for elasticsearch.">
+        <td><div class="chart-name"><a href="https://github.com/appbaseio/dejavu" target="_blank" rel="noopener">dejavu</a></div><div class="chart-desc muted">dejavu is the missing web UI for Elasticsearch.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/dejavu-2.0.0.tgz">2.0.0</a> <span class="muted">· app 3.4.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/dejavu-1.0.0.tgz">1.0.0</a> <span class="muted">· app 3.4.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>3.4.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="elastichd" data-desc="a elasticsearch visual management tool.">
+        <td><div class="chart-name"><a href="https://github.com/360EntSecGroup-Skylar/ElasticHD" target="_blank" rel="noopener">elastichd</a></div><div class="chart-desc muted">A elasticsearch visual management tool.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/elastichd-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.4</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/elastichd-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.4</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.4</code></td>
+      </tr>
+      <tr class="chart-row" data-name="elasticsearch" data-desc="flexible and powerful open source, distributed real-time search and">
+        <td><div class="chart-name"><a href="https://www.elastic.co/products/elasticsearch" target="_blank" rel="noopener">elasticsearch</a></div><div class="chart-desc muted">Flexible and powerful open source, distributed real-time search and</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/elasticsearch-1.30.0.tgz">1.30.0</a> <span class="muted">· app 6.7.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.30.0</code></td>
+        <td><code>6.7.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="elasticsearch2" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://www.elastic.co/products/elasticsearch" target="_blank" rel="noopener">elasticsearch2</a></div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/elasticsearch2-1.0.0.tgz">1.0.0</a> <span class="muted">· app 2.4.6</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.0.0</code></td>
+        <td><code>2.4.6</code></td>
+      </tr>
+      <tr class="chart-row" data-name="elasticsearch5" data-desc="a highly scalable open-source full-text search and analytics engine">
+        <td><div class="chart-name"><a href="https://www.elastic.co/products/elasticsearch" target="_blank" rel="noopener">elasticsearch5</a></div><div class="chart-desc muted">A highly scalable open-source full-text search and analytics engine</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/elasticsearch5-6.2.2.tgz">6.2.2</a> <span class="muted">· app 7.3.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>6.2.2</code></td>
+        <td><code>7.3.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="eureka" data-desc="aws service registry for resilient mid-tier load balancing and failover.">
+        <td><div class="chart-name"><a href="https://github.com/Netflix/eureka" target="_blank" rel="noopener">eureka</a></div><div class="chart-desc muted">AWS Service registry for resilient mid-tier load balancing and failover.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/eureka-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/eureka-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.0.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fastdfs-nginx" data-desc="fastdfs-nginx chart for kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/happyfish100/fastdfs" target="_blank" rel="noopener">fastdfs-nginx</a></div><div class="chart-desc muted">FastDFS-Nginx chart for Kubernetes</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fastdfs-nginx-2.0.0.tgz">2.0.0</a> <span class="muted">· app 6.07</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fastdfs-nginx-1.0.2.tgz">1.0.2</a> <span class="muted">· app V5.11</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>6.07</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fluent-bit-coralogix" data-desc="fluent-bit chart with coralogix output plugin">
+        <td><div class="chart-name"><a href="https://github.com/fluent/fluent-bit/" target="_blank" rel="noopener">fluent-bit-coralogix</a></div><div class="chart-desc muted">Fluent-Bit Chart with Coralogix output plugin</div><details class="versions"><summary>3 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-coralogix-0.0.3.tgz">0.0.3</a> <span class="muted">· app 1.9.3</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-coralogix-0.0.2.tgz">0.0.2</a> <span class="muted">· app 1.9.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-coralogix-0.0.1.tgz">0.0.1</a> <span class="muted">· app 1.8.10</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.0.3</code></td>
+        <td><code>1.9.3</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fluent-bit-http" data-desc="fluent-bit chart with http output plugin">
+        <td><div class="chart-name"><a href="https://github.com/fluent/fluent-bit/" target="_blank" rel="noopener">fluent-bit-http</a></div><div class="chart-desc muted">Fluent-Bit Chart with HTTP output plugin</div><details class="versions"><summary>3 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-http-0.0.3.tgz">0.0.3</a> <span class="muted">· app 1.9.3</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-http-0.0.2.tgz">0.0.2</a> <span class="muted">· app 1.9.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-bit-http-0.0.1.tgz">0.0.1</a> <span class="muted">· app 1.8.10</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.0.3</code></td>
+        <td><code>1.9.3</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fluent-operator" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name">fluent-operator</div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluent-operator-0.1.0.tgz">0.1.0</a> <span class="muted">· app 1.1.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.1.0</code></td>
+        <td><code>1.1.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fluentd-coralogix" data-desc="fluentd chart with coralogix output plugin">
+        <td><div class="chart-name"><a href="https://github.com/fluent/fluentd/" target="_blank" rel="noopener">fluentd-coralogix</a></div><div class="chart-desc muted">Fluentd Chart with Coralogix output plugin</div><details class="versions"><summary>4 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-coralogix-0.0.6.tgz">0.0.6</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-coralogix-0.0.5.tgz">0.0.5</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-coralogix-0.0.2.tgz">0.0.2</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-coralogix-0.0.1.tgz">0.0.1</a> <span class="muted">· app v1.12.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.0.6</code></td>
+        <td><code>v1.14.6</code></td>
+      </tr>
+      <tr class="chart-row" data-name="fluentd-http" data-desc="fluentd chart with http output plugin">
+        <td><div class="chart-name">fluentd-http</div><div class="chart-desc muted">Fluentd Chart with HTTP output plugin</div><details class="versions"><summary>5 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-http-0.0.9.tgz">0.0.9</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-http-0.0.8.tgz">0.0.8</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-http-0.0.6.tgz">0.0.6</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-http-0.0.4.tgz">0.0.4</a> <span class="muted">· app v1.14.6</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/fluentd-http-0.0.2.tgz">0.0.2</a> <span class="muted">· app v1.12.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>0.0.9</code></td>
+        <td><code>v1.14.6</code></td>
+      </tr>
+      <tr class="chart-row" data-name="gloo" data-desc="gloo helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://gloo.solo.io/" target="_blank" rel="noopener">gloo</a></div><div class="chart-desc muted">Gloo Helm chart for Kubernetes</div><details class="versions"><summary>5 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gloo-1.12.1.tgz">1.12.1</a> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gloo-1.11.26.tgz">1.11.26</a> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gloo-1.10.35.tgz">1.10.35</a> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gloo-1.9.22.tgz">1.9.22</a> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gloo-1.9.1.tgz">1.9.1</a> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.12.1</code></td>
+        <td><code></code></td>
+      </tr>
+      <tr class="chart-row" data-name="gohttpserver" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/codeskyblue/gohttpserver" target="_blank" rel="noopener">gohttpserver</a></div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gohttpserver-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/gohttpserver-0.1.0.tgz">0.1.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="graylog" data-desc="graylog is the centralized log management solution built to open">
+        <td><div class="chart-name"><a href="https://www.graylog.org" target="_blank" rel="noopener">graylog</a></div><div class="chart-desc muted">Graylog is the centralized log management solution built to open</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/graylog-2.1.3.tgz">2.1.3</a> <span class="muted">· app 4.2.7</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.1.3</code></td>
+        <td><code>4.2.7</code></td>
+      </tr>
+      <tr class="chart-row" data-name="kube-eventer" data-desc="kube-eventer is an event emitter that sends kubernetes events to">
+        <td><div class="chart-name"><a href="https://github.com/AliyunContainerService/kube-eventer" target="_blank" rel="noopener">kube-eventer</a></div><div class="chart-desc muted">kube-eventer is an event emitter that sends kubernetes events to</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/kube-eventer-1.2.0.tgz">1.2.0</a> <span class="muted">· app 1.2.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.2.0</code></td>
+        <td><code>1.2.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="lam" data-desc="ldap account manager (lam)">
+        <td><div class="chart-name"><a href="https://www.ldap-account-manager.org/lamcms/" target="_blank" rel="noopener">lam</a></div><div class="chart-desc muted">LDAP Account Manager (LAM)</div><details class="versions"><summary>3 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/lam-2.0.0.tgz">2.0.0</a> <span class="muted">· app 6.9</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/lam-1.0.2.tgz">1.0.2</a> <span class="muted">· app 6.9</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/lam-1.0.0.tgz">1.0.0</a> <span class="muted">· app 6.6</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>6.9</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mdb" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name">mdb</div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mdb-4.0.0.tgz">4.0.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mdb-3.0.1.tgz">3.0.1</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>4.0.0</code></td>
+        <td><code>1.0.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mindoc" data-desc="mindoc是一款针对it团队开发的简单好用的文档管理系统。">
+        <td><div class="chart-name"><a href="https://www.iminho.me/" target="_blank" rel="noopener">mindoc</a></div><div class="chart-desc muted">Mindoc是一款针对IT团队开发的简单好用的文档管理系统。</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mindoc-2.0.0.tgz">2.0.0</a> <span class="muted">· app 2.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mindoc-1.0.0.tgz">1.0.0</a> <span class="muted">· app v2.0-beta.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>2.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mod-chart" data-desc="chart for the nginx server">
+        <td><div class="chart-name"><a href="http://www.nginx.org" target="_blank" rel="noopener">mod-chart</a></div><div class="chart-desc muted">Chart for the nginx server</div><details class="versions"><summary>4 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mod-chart-3.0.0.tgz">3.0.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mod-chart-2.1.2.tgz">2.1.2</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mod-chart-1.0.2.tgz">1.0.2</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mod-chart-1.0.1.tgz">1.0.1</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>3.0.0</code></td>
+        <td><code>1.0.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mongoclient" data-desc="nosqlclient (formerly mongoclient), mongodb management tool">
+        <td><div class="chart-name"><a href="https://www.nosqlclient.com" target="_blank" rel="noopener">mongoclient</a></div><div class="chart-desc muted">Nosqlclient (Formerly Mongoclient), MongoDB Management Tool</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mongoclient-2.0.0.tgz">2.0.0</a> <span class="muted">· app 2.2.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mongoclient-1.0.1.tgz">1.0.1</a> <span class="muted">· app 2.2.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>2.2.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mysql" data-desc="chart to create a highly available mysql cluster">
+        <td><div class="chart-name"><a href="https://mysql.com" target="_blank" rel="noopener">mysql</a></div><div class="chart-desc muted">Chart to create a Highly available MySQL cluster</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mysql-4.5.3.tgz">4.5.3</a> <span class="muted">· app 5.7.26</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>4.5.3</code></td>
+        <td><code>5.7.26</code></td>
+      </tr>
+      <tr class="chart-row" data-name="mysql-servicemonitor" data-desc="a helm chart servicemonitor for mysql exporter">
+        <td><div class="chart-name">mysql-servicemonitor</div><div class="chart-desc muted">A Helm chart servicemonitor for mysql exporter</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mysql-servicemonitor-1.0.0.tgz">1.0.0</a> <span class="muted">· app 5.7.24</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.0.0</code></td>
+        <td><code>5.7.24</code></td>
+      </tr>
+      <tr class="chart-row" data-name="nacos" data-desc="chart for nacos, an easy-to-use dynamic service discovery, configuration">
+        <td><div class="chart-name"><a href="https://nacos.io" target="_blank" rel="noopener">nacos</a></div><div class="chart-desc muted">Chart for nacos, an easy-to-use dynamic service discovery, configuration</div><details class="versions"><summary>8 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-2.1.0.tgz">2.1.0</a> <span class="muted">· app 2.1.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-2.0.1.tgz">2.0.1</a> <span class="muted">· app 2.0.4</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-2.0.0.tgz">2.0.0</a> <span class="muted">· app 2.0.4</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.2.0.tgz">1.2.0</a> <span class="muted">· app 1.1.4</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.1.4.tgz">1.1.4</a> <span class="muted">· app 1.1.4</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.1.0.tgz">1.1.0</a> <span class="muted">· app 1.1.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.0.1.tgz">1.0.1</a> <span class="muted">· app 1.0.1</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.1.0</code></td>
+        <td><code>2.1.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="nginx-php" data-desc="chart for the nginx php server">
+        <td><div class="chart-name"><a href="https://github.com/1and1internet/ubuntu-16-nginx-php-7.0" target="_blank" rel="noopener">nginx-php</a></div><div class="chart-desc muted">Chart for the nginx php server</div><details class="versions"><summary>3 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-2.0.0.tgz">2.0.0</a> <span class="muted">· app nginx-1.10.3_php-7.0_1242</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-1.1.0.tgz">1.1.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-1.0.1.tgz">1.0.1</a> <span class="muted">· app nginx-1.10.3_php-7.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>nginx-1.10.3_php-7.0_1242</code></td>
+      </tr>
+      <tr class="chart-row" data-name="nginx-php-sftp" data-desc="chart for the nginx server">
+        <td><div class="chart-name"><a href="http://www.nginx.org" target="_blank" rel="noopener">nginx-php-sftp</a></div><div class="chart-desc muted">Chart for the nginx server</div><details class="versions"><summary>3 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-sftp-2.0.0.tgz">2.0.0</a> <span class="muted">· app nginx-1.10.3_php-7.0_1242</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-sftp-1.0.1.tgz">1.0.1</a> <span class="muted">· app nginx-1.10.3_php-7.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-php-sftp-1.0.0.tgz">1.0.0</a> <span class="muted">· app nginx-1.10.3_php-7.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>nginx-1.10.3_php-7.0_1242</code></td>
+      </tr>
+      <tr class="chart-row" data-name="nginx-sftp" data-desc="chart for the nginx server">
+        <td><div class="chart-name"><a href="http://www.nginx.org" target="_blank" rel="noopener">nginx-sftp</a></div><div class="chart-desc muted">Chart for the nginx server</div><details class="versions"><summary>4 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-sftp-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-sftp-1.1.0.tgz">1.1.0</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-sftp-1.0.2.tgz">1.0.2</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nginx-sftp-1.0.1.tgz">1.0.1</a> <span class="muted">· app 1.14.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.14.2</code></td>
+      </tr>
+      <tr class="chart-row" data-name="node-exporter-servicemonitor" data-desc="a helm chart servicemonitor for node exporter">
+        <td><div class="chart-name">node-exporter-servicemonitor</div><div class="chart-desc muted">A Helm chart servicemonitor for node exporter</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/node-exporter-servicemonitor-1.0.0.tgz">1.0.0</a> <span class="muted">· app v0.17.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.0.0</code></td>
+        <td><code>v0.17.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="openclaw" data-desc="openclaw personal ai assistant helm chart">
+        <td><div class="chart-name"><a href="https://github.com/FeLiNa22/helm/tree/main/charts/openclaw" target="_blank" rel="noopener">openclaw</a></div><div class="chart-desc muted">OpenClaw Personal AI Assistant Helm Chart</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.github.io/charts/openclaw-1.0.3.tgz">1.0.3</a> <span class="muted">· app 2026.2.22</span> <span class="muted">2026-12-06</span></li></ul></details></td>
+        <td><code>1.0.3</code></td>
+        <td><code>2026.2.22</code></td>
+      </tr>
+      <tr class="chart-row" data-name="perfino" data-desc="chart for perfino">
+        <td><div class="chart-name"><a href="https://www.ej-technologies.com/products/perfino/overview.html" target="_blank" rel="noopener">perfino</a></div><div class="chart-desc muted">Chart for perfino</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/perfino-2.0.0.tgz">2.0.0</a> <span class="muted">· app 3.2.1</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>3.2.1</code></td>
+      </tr>
+      <tr class="chart-row" data-name="postiz-app" data-desc="a social media scheduling app">
+        <td><div class="chart-name"><a href="https://postiz.com" target="_blank" rel="noopener">postiz-app</a></div><div class="chart-desc muted">A Social Media Scheduling App</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.github.io/charts/postiz-app-1.0.5.tgz">1.0.5</a> <span class="muted">· app 1.3.0</span> <span class="muted">2026-12-06</span></li></ul></details></td>
+        <td><code>1.0.5</code></td>
+        <td><code>1.3.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="seata-server" data-desc="seata server">
+        <td><div class="chart-name"><a href="https://github.com/cacotopia/charts" target="_blank" rel="noopener">seata-server</a></div><div class="chart-desc muted">Seata Server</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/seata-server-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.4.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.0.0</code></td>
+        <td><code>1.4.2</code></td>
+      </tr>
+      <tr class="chart-row" data-name="self-service-password" data-desc="web interface to change and reset password in an ldap directory.">
+        <td><div class="chart-name"><a href="https://ltb-project.org/documentation/self-service-password" target="_blank" rel="noopener">self-service-password</a></div><div class="chart-desc muted">Web interface to change and reset password in an LDAP directory.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/self-service-password-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.3</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/self-service-password-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.3</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.3</code></td>
+      </tr>
+      <tr class="chart-row" data-name="sentinel-dashboard" data-desc="alibaba cloud sentinel helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/alibaba/Sentinel/tree/master/sentinel-dashboard" target="_blank" rel="noopener">sentinel-dashboard</a></div><div class="chart-desc muted">Alibaba Cloud Sentinel Helm chart for Kubernetes</div><details class="versions"><summary>1 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/sentinel-dashboard-1.8.4.tgz">1.8.4</a> <span class="muted">· app 1.8.4</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.8.4</code></td>
+        <td><code>1.8.4</code></td>
+      </tr>
+      <tr class="chart-row" data-name="sftp" data-desc="a helm chart for sftp">
+        <td><div class="chart-name"><a href="https://en.wikipedia.org/wiki/SSH_File_Transfer_Protocol" target="_blank" rel="noopener">sftp</a></div><div class="chart-desc muted">A Helm chart for sftp</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/sftp-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/sftp-1.0.0.tgz">1.0.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>1.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="tengine-sftp" data-desc="chart for the tengine server.">
+        <td><div class="chart-name"><a href="http://tengine.taobao.org" target="_blank" rel="noopener">tengine-sftp</a></div><div class="chart-desc muted">Chart for the tengine server.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/tengine-sftp-2.0.0.tgz">2.0.0</a> <span class="muted">· app 2.3.2</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/tengine-sftp-1.0.0.tgz">1.0.0</a> <span class="muted">· app 2.3.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>2.3.2</code></td>
+      </tr>
+      <tr class="chart-row" data-name="utcook" data-desc="a helm chart for kubernetes">
+        <td><div class="chart-name"><a href="https://github.com/ygqygq2/charts/tree/master/utcook" target="_blank" rel="noopener">utcook</a></div><div class="chart-desc muted">A Helm chart for Kubernetes</div><details class="versions"><summary>7 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.1.4.tgz">2.1.4</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.1.3.tgz">2.1.3</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.1.2.tgz">2.1.2</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.1.1.tgz">2.1.1</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.1.0.tgz">2.1.0</a> <span class="muted">· app 1.0.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-2.0.0.tgz">2.0.0</a> <span class="muted">· app 1.1.8</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/utcook-1.1.0.tgz">1.1.0</a> <span class="muted">· app 1.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.1.4</code></td>
+        <td><code>1.0.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="yapi" data-desc="高效、易用、功能强大的 api 管理平台">
+        <td><div class="chart-name"><a href="https://github.com/ymfe/yapi" target="_blank" rel="noopener">yapi</a></div><div class="chart-desc muted">高效、易用、功能强大的 api 管理平台</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/yapi-2.0.0.tgz">2.0.0</a> <span class="muted">· app v1.8.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/yapi-1.0.0.tgz">1.0.0</a> <span class="muted">· app v1.7.2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>v1.8.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="zadig" data-desc="a helm chart for zadig">
+        <td><div class="chart-name">zadig</div><div class="chart-desc muted">A Helm chart for Zadig</div><details class="versions"><summary>4 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zadig-1.14.2.tgz">1.14.2</a> <span class="muted">· app 1.14.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zadig-1.14.1.tgz">1.14.1</a> <span class="muted">· app 1.14.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zadig-1.14.0.tgz">1.14.0</a> <span class="muted">· app 1.14.0</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zadig-1.13.0.tgz">1.13.0</a> <span class="muted">· app 1.13.0</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>1.14.2</code></td>
+        <td><code>1.14.0</code></td>
+      </tr>
+      <tr class="chart-row" data-name="zipkin" data-desc="zipkin is a distributed tracing system.">
+        <td><div class="chart-name"><a href="https://zipkin.io/" target="_blank" rel="noopener">zipkin</a></div><div class="chart-desc muted">Zipkin is a distributed tracing system.</div><details class="versions"><summary>2 version(s)</summary><ul><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-2.0.0.tgz">2.0.0</a> <span class="muted">· app 2.23</span> <span class="muted">2022-09-15</span></li><li><a href="https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz">1.0.1</a> <span class="muted">· app 2</span> <span class="muted">2022-09-15</span></li></ul></details></td>
+        <td><code>2.0.0</code></td>
+        <td><code>2.23</code></td>
+      </tr>
+    </tbody>
+  </table>
+  <p id="no-results" class="muted" hidden>No charts match the filter.</p>
+
+  <footer>
+    <p class="muted">45 charts / 103 versions</p>
+    <p class="muted">Source: <a href="https://github.com/cacotopia/cacotopia.github.io">https://github.com/cacotopia/cacotopia.github.io</a> ·
+      Index: <a href="https://cacotopia.github.io/charts/index.yaml">index.yaml</a></p>
+  </footer>
+</main>
+<script>
+  const input = document.getElementById('filter');
+  const rows = Array.from(document.querySelectorAll('.chart-row'));
+  const noResults = document.getElementById('no-results');
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    let visible = 0;
+    for (const row of rows) {
+      const match = !q || row.dataset.name.includes(q) || row.dataset.desc.includes(q);
+      row.hidden = !match;
+      if (match) visible++;
+    }
+    noResults.hidden = visible !== 0;
+  });
+</script>
+</body>
+</html>

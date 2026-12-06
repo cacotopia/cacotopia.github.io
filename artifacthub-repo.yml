@@ -1,0 +1,12 @@
+# Artifact Hub repository metadata
+# https://artifacthub.io/docs/topics/repositories/#helm-charts-repositories
+#
+# 注册步骤（只需一次，浏览器操作）：
+#   1. 打开 https://artifacthub.io/control-panel/repositories ，用 GitHub 账号登录
+#   2. Add repository：Kind = Helm，URL 填 https://cacotopia.github.io/charts/
+#   3. 注册后 Artifact Hub 会分配一个 repositoryID（UUID），把它填回下方并提交
+#
+# repositoryID: 00000000-0000-0000-0000-000000000000
+owners:
+  - name: cacotopia
+    url: https://github.com/cacotopia
