@@ -1,0 +1,45 @@
+# CI 测试值：让 chart-ci 的 lint/template 覆盖所有可选功能分支
+# （ServiceMonitor、NetworkPolicy、HPA、bucketInit hook）并满足必填校验。
+# 仅用于流水线，非生产配置。
+publicUrl: "https://omnara.example.com"
+
+secrets:
+  databaseUrl: "postgres://omnara:ci-test@postgres:5432/omnara?sslmode=disable"
+  redisUrl: "redis://valkey:6379/0"
+  secretEncryptionKeys: '{"v1":"Y2ktdGVzdC1lbmNyeXB0aW9uLWtleS0zMmI="}'
+  secretEncryptionActiveKeyId: "v1"
+  skillDownloadSigningKey: "Y2ktdGVzdC1zaWduaW5nLWtleS0zMmJ5dGVz"
+  blobS3:
+    endpoint: "http://minio:9000"
+    accessKeyId: "ci-test-access-key"
+    secretAccessKey: "ci-test-secret-key"
+
+serviceMonitor:
+  enabled: true
+
+podDisruptionBudget:
+  enabled: true
+
+networkPolicy:
+  enabled: true
+  allowedEgressCidrs:
+    - 10.0.0.0/8
+
+autoscaling:
+  enabled: true
+
+# HPA 按 CPU 利用率伸缩，必须提供 request，validate.yaml 会强制
+api:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+worker:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+
+bucketInit:
+  enabled: true

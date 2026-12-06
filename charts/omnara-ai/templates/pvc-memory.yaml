@@ -1,0 +1,17 @@
+{{- if not .Values.memory.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "omnara.fullname" . }}-memory
+  labels:
+    {{- include "omnara.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.memory.accessMode }}
+  {{- with .Values.memory.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.memory.size }}
+{{- end }}

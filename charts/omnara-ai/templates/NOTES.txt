@@ -1,0 +1,22 @@
+Omnara release {{ .Release.Name }} deployed in namespace {{ .Release.Namespace }}.
+
+Public URL : {{ .Values.publicUrl }}
+API URL    : {{ include "omnara.publicApiUrl" . }}
+Memory PVC : {{ include "omnara.memoryClaimName" . }} ({{ .Values.memory.accessMode }})
+
+Before using the deployment:
+  1. Point DNS for {{ .Values.publicUrl }} at the ingress and configure TLS.
+  2. Fill in secrets: databaseUrl, redisUrl, secretEncryptionKeys,
+     secretEncryptionActiveKeyId, skillDownloadSigningKey, blobS3.*.
+     Or set secrets.existingSecret to a Secret managed by External Secrets.
+  3. Ensure the memory volume is ReadWriteMany on a filesystem supporting
+     advisory locks, atomic rename and case-sensitive paths. Back it up
+     together with PostgreSQL.
+  4. Confirm the migrate hook job succeeded:
+       kubectl -n {{ .Release.Namespace }} get jobs
+  5. Signup / password reset need email: set config.emailDriver,
+     config.smtpAddr, config.emailFrom and SMTP credentials, or disable
+     both flows. If bucketInit.enabled=false, create the S3 bucket yourself.
+
+Worker drain: terminationGracePeriodSeconds={{ .Values.worker.terminationGracePeriodSeconds }}
+must be >= OMNARA_WORKER_DRAIN_TIMEOUT ({{ .Values.worker.drainTimeout }}) + 10s.

@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "omnara.fullname" . }}-maintenance
+  labels:
+    {{- include "omnara.labels" . | nindent 4 }}
+    app.kubernetes.io/component: maintenance
+    omnara.io/metrics: "true"
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "omnara.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: maintenance
+  ports:
+    - name: metrics
+      port: 8083
+      targetPort: metrics
+      protocol: TCP

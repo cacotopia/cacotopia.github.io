@@ -1,0 +1,45 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullname := include "omnara.fullname" . }}
+{{- $publicHost := (urlParse .Values.publicUrl).host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "omnara.labels" . | nindent 4 }}
+  annotations:
+    {{- range $k, $v := .Values.ingress.annotations }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+    {{- if and .Values.ingress.forceHostHeader (eq .Values.ingress.className "nginx") }}
+    nginx.ingress.kubernetes.io/upstream-vhost: {{ $publicHost | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- range $prefix := $.Values.ingress.apiPrefixes }}
+          - path: {{ $prefix | quote }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-api
+                port:
+                  number: 8080
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullname }}-web
+                port:
+                  number: 8080
+    {{- end }}
+{{- end }}
