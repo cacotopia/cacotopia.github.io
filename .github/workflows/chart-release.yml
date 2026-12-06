@@ -1,0 +1,82 @@
+name: chart-release
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'charts/**/Chart.yaml'
+      - 'charts/**/values.yaml'
+      - 'charts/**/templates/**'
+      - 'charts/**/ci/**'
+      - '.github/workflows/chart-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chart-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: latest
+
+      - name: Package new chart versions
+        run: |
+          set -euo pipefail
+          mkdir -p .dist
+          for d in charts/*/; do
+            [ -f "$d/Chart.yaml" ] || continue
+            name=$(awk '$1=="name:"{v=$2; gsub(/"/,"",v); print v; exit}' "$d/Chart.yaml")
+            ver=$(awk '$1=="version:"{v=$2; gsub(/"/,"",v); print v; exit}' "$d/Chart.yaml")
+            pkg="charts/${name}-${ver}.tgz"
+
+            # 幂等：同版本制品已存在则跳过，版本号必须在 Chart.yaml 中递增
+            if [ -f "$pkg" ]; then
+              echo "::notice::${name}-${ver} already published, skipping"
+              continue
+            fi
+
+            if grep -q '^dependencies:' "$d/Chart.yaml"; then
+              helm dependency update "$d"
+            fi
+            helm package "$d" -d .dist
+          done
+
+      - name: Rebuild and merge index
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          pkgs=(.dist/*.tgz)
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "No new chart versions to publish."
+            exit 0
+          fi
+
+          # 只对新包生成索引，并与现有 index.yaml 合并：
+          # 历史 100 个条目（OSS 地址）原样保留，新条目指向 GitHub Pages
+          helm repo index .dist \
+            --url https://cacotopia.github.io/charts \
+            --merge charts/index.yaml
+
+          cp .dist/*.tgz charts/
+          mv .dist/index.yaml charts/index.yaml
+
+      - name: Commit and push artifacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add charts/
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore: publish helm charts [skip ci]"
+          git push

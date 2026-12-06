@@ -1,0 +1,5 @@
+# CI 测试值：openclaw 要求必须提供 gatewayToken（见 templates/secret.yaml 的 fail 校验）
+# 仅用于 helm lint / helm template 的流水线校验，非生产配置
+openclaw:
+  gatewayToken:
+    value: "ci-test-token-not-for-production"

@@ -1,0 +1,18 @@
+name: crewai
+maintainers:
+  - name: raulpatel
+    url: https://raulpatel.com
+apiVersion: v2
+appVersion: 0.121.1
+version: 1.1.5
+description: CrewAI Enterprise Helm Chart - Deploy AI agent workflows to Kubernetes
+home: https://github.com/FeLiNa22/homeserver/tree/main/charts/crewai
+icon: https://raulpatel.com/images/raul.svg
+keywords:
+  - kubernetes
+  - crewai
+  - ai
+  - agents
+  - llm
+sources:
+  - https://github.com/crewAIInc/crewAI
