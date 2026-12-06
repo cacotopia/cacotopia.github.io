@@ -2,7 +2,7 @@ apiVersion: v2
 name: omnara
 description: Self-hosted Omnara control plane on Kubernetes
 type: application
-version: 0.1.1
+version: 0.1.2
 # Aligned with the ghcr.io/omnara-ai/omnara-* image tags; image.tag falls back
 # to this value when left empty
 appVersion: "v0.2.35"
