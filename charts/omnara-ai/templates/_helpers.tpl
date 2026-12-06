@@ -182,7 +182,7 @@ secret owner is then responsible for the required keys).
 {{- $problems = concat $problems (list "secrets.redisUrl still contains a REPLACE_ME/CHANGE-ME placeholder; set a real connection string") -}}
 {{- end -}}
 {{- end -}}
-{{- range $field := list "smtpPassword" "sendgridApiKey" "exaApiKey" -}}
+{{- range $field := list "smtpPassword" "sendgridApiKey" "exaApiKey" "authConnectorsJson" -}}
 {{- with index $.Values.secrets $field -}}
 {{- if include "omnara.hasPlaceholder" . -}}
 {{- $problems = concat $problems (list (printf "secrets.%s still contains a placeholder; set a real value or leave it empty" $field)) -}}
