@@ -24,7 +24,7 @@ charts/
     templates/
     ci/                   # 可选：helm lint/template 使用的测试值
 .github/workflows/
-  chart-ci.yml            # PR 校验：helm dependency update + lint + template
+  chart-ci.yml            # PR/push 校验：版本递增检查 + lint + template + kubeconform schema 校验
   chart-release.yml       # 合入 master 后自动打包、合并索引并提交
 ```
 
@@ -45,7 +45,9 @@ helm template myapp charts/myapp
 # 在 charts/myapp/ci/test-values.yaml 中提供测试值
 ```
 
-提 PR 后 `chart-ci` 自动校验；合入 master 后 `chart-release` 自动完成
+提 PR 后 `chart-ci` 自动校验：改动的 chart 必须递增 `version`，并通过
+`helm lint`、渲染（固定 kubeVersion 1.32）与 kubeconform schema 校验
+（Velero/Flux 等 CRD 自动跳过）；合入 master 后 `chart-release` 自动完成
 `helm package` → `helm repo index --merge` → 提交制品与索引，GitHub Pages 自动生效。
 
 ## Release a new version
