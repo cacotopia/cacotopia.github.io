@@ -1,0 +1,60 @@
+# CI 测试值：让 chart-ci 的 lint/template 覆盖所有可选功能分支
+# （HPA、ImageUpdater、Ingress、备份卷、HTTP 探针、外部 SA 与已有 Secret）。
+# 仅用于流水线，非生产配置。
+enabled: true
+
+# HPA 分支：开启时必须提供 CPU request，validate.yaml 会强制
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# HTTP 探针分支（默认 tcpSocket 分支由默认值渲染覆盖）
+probes:
+  enabled: true
+  httpPath: "/health"
+
+# 外部 ServiceAccount 分支：create=false 时必须给 name
+serviceAccount:
+  create: false
+  name: crewai-external-sa
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: crewai.ci.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+# 备份卷分支（RWX）；渲染不校验 StorageClass 是否真实存在
+persistence:
+  enabled: true
+  storageClass: "standard"
+  backup:
+    enabled: true
+    storageClass: "cephfs"
+
+# ArgoCD Image Updater CRD 分支
+image:
+  autoupdate:
+    enabled: true
+    strategy: semver
+
+# 走已有 Secret，避免在 CI 里写明文凭据
+crewai:
+  openaiApiKey:
+    existingSecret: crewai-ci-secrets
+  crewaiApiKey:
+    existingSecret: crewai-ci-secrets
+  anthropicApiKey:
+    existingSecret: crewai-ci-secrets

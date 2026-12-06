@@ -1,0 +1,2 @@
+{{/* Render-time validation gate: produces no manifest, fails fast on bad values */}}
+{{- include "crewai.validateValues" . -}}
