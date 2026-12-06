@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # 保持 actions/checkout、azure/setup-helm 等 action 版本自动更新
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

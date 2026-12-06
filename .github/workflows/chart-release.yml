@@ -20,13 +20,16 @@ concurrency:
 
 jobs:
   release:
+    # 显式跳过机器人提交：GitHub Actions 不识别 commit message 里的 [skip ci]，
+    # 当前靠 path filter 不循环，这里再加一层保险（人工 workflow_dispatch 不受影响）
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: azure/setup-helm@v4
         with:
-          version: latest
+          version: v3.22.1
 
       - name: Package new chart versions
         run: |

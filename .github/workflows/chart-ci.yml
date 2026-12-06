@@ -5,18 +5,73 @@ on:
     paths:
       - 'charts/**'
       - '.github/workflows/chart-ci.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'charts/**'
+      - '.github/workflows/chart-ci.yml'
 
+# 只读校验，不需要写权限
+permissions:
+  contents: read
+
+# chart-release 机器人提交（tgz/index.yaml）也命中 charts/** 过滤，
+# 用 actor 条件避免自动发布后空跑一轮 CI（GitHub Actions 不识别 [skip ci]）
 jobs:
   lint:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: azure/setup-helm@v4
         with:
-          version: latest
+          version: v3.22.1
 
-      - name: Lint and render charts
+      - name: Setup kubeconform
+        run: |
+          KUBECONFORM_VERSION=v0.8.0
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+          kubeconform -v
+
+      - name: Check version increment
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          base="origin/${GITHUB_BASE_REF}"
+          git fetch --depth=1 origin "$GITHUB_BASE_REF"
+
+          fail=0
+          for d in charts/*/; do
+            [ -f "$d/Chart.yaml" ] || continue
+
+            # 只检查本次 PR 实际改动过的 chart
+            if git diff --quiet "$base" HEAD -- "$d"; then
+              continue
+            fi
+
+            new_ver=$(awk '$1=="version:"{v=$2; gsub(/"/,"",v); print v; exit}' "$d/Chart.yaml")
+
+            # base 上不存在 => 新增 chart
+            if ! git cat-file -e "${base}:${d}Chart.yaml" 2>/dev/null; then
+              echo "::notice::${d} is a new chart (version ${new_ver})"
+              continue
+            fi
+
+            old_ver=$(git show "${base}:${d}Chart.yaml" \
+              | awk '$1=="version:"{v=$2; gsub(/"/,"",v); print v; exit}')
+            if [ "$new_ver" = "$old_ver" ]; then
+              echo "::error file=${d}Chart.yaml::chart changed but version not bumped (still ${old_ver}). Bump 'version' in Chart.yaml before merging."
+              fail=1
+            else
+              echo "${d} version ${old_ver} -> ${new_ver}"
+            fi
+          done
+          exit "$fail"
+
+      - name: Lint, render and validate charts
         run: |
           set -euo pipefail
           for d in charts/*/; do
@@ -37,6 +92,12 @@ jobs:
             for f in "$d"ci/*.yaml; do
               [ -f "$f" ] && args+=(-f "$f")
             done
-            helm template "${name}-ci" "$d" "${args[@]}" > /dev/null
-            echo "    $name rendered OK"
+
+            # 固定 kube-version：helm template 默认按 1.20 渲染，会让
+            # semverCompare 能力判断走旧 API（如 networking.k8s.io/v1beta1 Ingress）
+            # kubeconform 校验原生 K8s 资源 schema；
+            # Velero/Flux 等 CRD 无内置 schema，忽略缺失 schema 的类型
+            helm template --kube-version 1.32.0 "${name}-ci" "$d" "${args[@]}" \
+              | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
+            echo "    $name rendered and schema-validated OK"
           done
