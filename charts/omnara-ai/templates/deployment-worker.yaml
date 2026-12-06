@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "omnara.fullname" . }}-worker
+  labels:
+    {{- include "omnara.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "omnara.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        {{- include "omnara.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+    spec:
+      # 至少为 OMNARA_WORKER_DRAIN_TIMEOUT + 10s（默认 20s + 10s = 30s）
+      terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: {{ include "omnara.image" (dict "Values" .Values "Chart" .Chart "component" "worker") | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            {{- include "omnara.configEnvFrom" . | nindent 12 }}
+            {{- include "omnara.secretEnvFrom" . | nindent 12 }}
+          env:
+            - name: OMNARA_WORKER_CAPACITY
+              value: {{ .Values.worker.capacity | quote }}
+            - name: OMNARA_WORKER_CLAIM_CONCURRENCY
+              value: {{ .Values.worker.claimConcurrency | quote }}
+            - name: OMNARA_WORKER_INBOX_CAPACITY
+              value: {{ .Values.worker.inboxCapacity | quote }}
+            - name: OMNARA_WORKER_DISCORD_CAPACITY
+              value: {{ .Values.worker.discordCapacity | quote }}
+            - name: OMNARA_WORKER_ASYNC_TOOL_CAPACITY
+              value: {{ .Values.worker.asyncToolCapacity | quote }}
+            - name: OMNARA_WORKER_BACKGROUND_TOOL_CAPACITY
+              value: {{ .Values.worker.backgroundToolCapacity | quote }}
+            - name: OMNARA_WORKER_EVENT_WEBHOOK_CONCURRENCY
+              value: {{ .Values.worker.eventWebhookConcurrency | quote }}
+            - name: OMNARA_EVENT_WEBHOOK_PER_ORG_CONCURRENCY
+              value: {{ .Values.worker.eventWebhookPerOrgConcurrency | quote }}
+            - name: OMNARA_WORKER_DRAIN_TIMEOUT
+              value: {{ .Values.worker.drainTimeout | quote }}
+            {{- with .Values.worker.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 8082
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 20
+          volumeMounts:
+            {{- include "omnara.memoryVolumeMount" . | nindent 12 }}
+            - name: tmp
+              mountPath: /tmp
+          {{- with .Values.worker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        {{- include "omnara.memoryVolume" . | nindent 8 }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

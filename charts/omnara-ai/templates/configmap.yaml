@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "omnara.fullname" . }}-config
+  labels:
+    {{- include "omnara.labels" . | nindent 4 }}
+data:
+  OMNARA_PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  OMNARA_PUBLIC_API_URL: {{ include "omnara.publicApiUrl" . | quote }}
+  OMNARA_LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  OMNARA_DAEMON_RELEASE_URL: {{ .Values.config.daemonReleaseUrl | quote }}
+  OMNARA_DAEMON_EXTRA_DOWNLOAD_HOSTS: {{ .Values.config.daemonExtraDownloadHosts | quote }}
+  OMNARA_MIGRATION_TIMEOUT: {{ .Values.config.migrationTimeout | quote }}
+  OMNARA_EMAIL_DRIVER: {{ .Values.config.emailDriver | quote }}
+  OMNARA_EMAIL_FROM: {{ .Values.config.emailFrom | quote }}
+  OMNARA_SMTP_ADDR: {{ .Values.config.smtpAddr | quote }}
+  OMNARA_SMTP_REQUIRE_TLS: {{ .Values.config.smtpRequireTls | quote }}
+  OMNARA_AUTH_SIGNUP_ENABLED: {{ .Values.config.authSignupEnabled | quote }}
+  OMNARA_AUTH_PASSWORD_RESET_ENABLED: {{ .Values.config.authPasswordResetEnabled | quote }}
+  OMNARA_DOCKER_POOLS_ENABLED: {{ .Values.config.dockerPoolsEnabled | quote }}
+  OMNARA_API_PROGRAM_TOOL_CAPACITY: {{ .Values.config.apiProgramToolCapacity | quote }}
+  OMNARA_API_PROGRAM_TOOL_PENDING_LIMIT: {{ .Values.config.apiProgramToolPendingLimit | quote }}
+  OMNARA_MODEL_PRICES_REFRESH_ENABLED: {{ .Values.config.modelPricesRefreshEnabled | quote }}
+  OMNARA_MODEL_PRICES_URL: {{ .Values.config.modelPricesUrl | quote }}
+  {{- with .Values.config.billingUrl }}
+  OMNARA_BILLING_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.privateEndpointCidrs }}
+  OMNARA_PRIVATE_ENDPOINT_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.webFetchPrivateCidrs }}
+  OMNARA_WEB_FETCH_PRIVATE_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.trustedProxyCidrs }}
+  OMNARA_TRUSTED_PROXY_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.apiRateLimitReadsPerHour }}
+  OMNARA_API_RATE_LIMIT_READS_PER_HOUR: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.apiRateLimitWritesPerHour }}
+  OMNARA_API_RATE_LIMIT_WRITES_PER_HOUR: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.apiRateLimitBurst }}
+  OMNARA_API_RATE_LIMIT_BURST: {{ . | quote }}
+  {{- end }}
