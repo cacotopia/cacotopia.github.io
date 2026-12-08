@@ -767,10 +767,62 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set
 
 Expected: first prints `storageClassName: "fast-ssd"`; second prints `3` (the data PVC is skipped, the other three remain).
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Lint and schema-validate**
 
 ```bash
-git add charts/langbot/templates
+helm lint charts/langbot
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --kube-version 1.32.0 | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
+```
+
+Expected: lint `0 chart(s) failed`; kubeconform Valid 6, Invalid 0.
+
+- [ ] **Step 5: Null-block validation hardening (Task 5 review carry-forward)**
+
+A nulled persistence block (e.g. `--set persistence.data=null`) makes
+`pvc.yaml` panic with an opaque Go nil-pointer error, defeating the
+nil-safety intent of the Task 3 `claimName` fix. Add a friendly fail-fast
+check inside `langbot.validateValues` in
+`charts/langbot/templates/_helpers.tpl`, immediately before the final
+`{{- if $problems -}}` block. The outer `with` keeps the check safe when
+the whole `persistence` map is null:
+
+```gotemplate
+{{- range $key := list "data" "plugins" "pluginRuntimeData" "pluginRuntimeState" -}}
+{{- $block := "" -}}
+{{- with $.Values.persistence -}}
+{{- with index . $key -}}{{- $block = . -}}{{- end -}}
+{{- end -}}
+{{- if not $block -}}
+{{- $problems = concat $problems (list (printf "persistence.%s must not be null; set existingClaim to reuse a PVC or provide storageClass/accessMode/size" $key)) -}}
+{{- end -}}
+{{- end -}}
+```
+
+Also port the storageClassName immutability note into the persistence
+header comment in `charts/langbot/values.yaml`, replacing the line
+`# Empty storageClass means the cluster default StorageClass.` with:
+
+```text
+# Empty storageClass means the cluster default StorageClass. With no default
+# SC, or a typo in the name, the PVC stays Pending forever (storageClassName
+# is immutable on a PVC: delete the unbound PVC and recreate it).
+```
+
+Verify:
+
+```bash
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set persistence.data=null > /tmp/lb-pnull.log 2>&1; grep -q "persistence.data must not be null" /tmp/lb-pnull.log && echo "PASS: null block friendly error"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set persistence=null > /tmp/lb-pallnull.log 2>&1; grep -q "persistence.pluginRuntimeState must not be null" /tmp/lb-pallnull.log && echo "PASS: null persistence map"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set persistence.data.existingClaim=prebuilt-data | grep -c "kind: PersistentVolumeClaim"
+```
+
+Expected: two PASS lines, then `3` (existingClaim path unaffected). Re-run
+the Step 4 lint/kubeconform commands — still 0 failures / 6 valid.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add charts/langbot/templates charts/langbot/values.yaml
 git commit -m "feat(langbot): add four configurable PVCs"
 ```
 

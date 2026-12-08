@@ -336,6 +336,9 @@ full list of problems when:
 6. Rendered fullname exceeds 47 characters — derived Service DNS labels
    (`<fullname>-plugin-runtime`, suffix length 16) would cross the 63-char
    RFC 1123 label limit.
+7. Any of the four `persistence.*` blocks is null/absent — a friendly
+   error replaces the Go nil-pointer panic that the PVC template would
+   otherwise raise.
 
 With `existingSecret` set, token checks are skipped (the external owner
 is responsible), matching omnara's precedent.
