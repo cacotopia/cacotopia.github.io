@@ -333,6 +333,9 @@ full list of problems when:
 3. `core.replicaCount > 1` (single-Core/SQLite/RWO constraint).
 4. Box enabled and `box.hostPath.boxRoot` is empty.
 5. Box enabled and `box.hostPath.dockerSocket` is empty.
+6. Rendered fullname exceeds 47 characters — derived Service DNS labels
+   (`<fullname>-plugin-runtime`, suffix length 16) would cross the 63-char
+   RFC 1123 label limit.
 
 With `existingSecret` set, token checks are skipped (the external owner
 is responsible), matching omnara's precedent.

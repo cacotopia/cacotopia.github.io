@@ -989,7 +989,35 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --kub
 
 Expected: `0 <invalid>` and a non-zero `valid` count.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 7: Add the fullname-length DNS guard (Task 4 review carry-forward)**
+
+Service names are derived as `<fullname>`, `<fullname>-plugin-runtime` and
+`<fullname>-box`. A single DNS label must not exceed 63 characters, and the
+longest suffix (`-plugin-runtime`) is 16 characters, so the rendered
+fullname must be at most 47 characters. Add this check inside
+`langbot.validateValues` in `charts/langbot/templates/_helpers.tpl`,
+immediately before the final `{{- if $problems -}}` block:
+
+```gotemplate
+{{- if gt (len (include "langbot.fullname" .)) 47 -}}
+{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 47 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 16) stay within the 63-char RFC 1123 label limit") -}}
+{{- end -}}
+```
+
+Verify both sides of the boundary:
+
+```bash
+# 48-char fullname must fail
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-long.log 2>&1; grep -q "must be <= 47 characters" /tmp/lb-long.log && echo "PASS: long fullname rejected"
+# 47-char fullname must render
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-ok.log 2>&1 && echo "PASS: 47-char fullname accepted"
+```
+
+Expected: both PASS lines. Re-run `helm lint charts/langbot` (0 failures) and
+the kubeconform command from Step 6, then include `_helpers.tpl` in the
+commit below.
+
+- [ ] **Step 8: Commit**
 
 ```bash
 git add charts/langbot/templates
@@ -1571,8 +1599,16 @@ renders Core with `BOX__ENABLED=false`. The Box token is not required.
 
 ### Using an existing Secret
 
-Create a Secret containing `LANGBOT_PLUGIN_RUNTIME_CONTROL_TOKEN` (and
-`LANGBOT_BOX_CONTROL_TOKEN` when Box is enabled), then:
+Create a Secret whose keys use the chart's env-var key names (not the
+upstream manifest's two-secret/`token` shape):
+
+```bash
+kubectl create secret generic my-langbot-secrets \
+  --from-literal=LANGBOT_PLUGIN_RUNTIME_CONTROL_TOKEN="$RT_TOKEN" \
+  --from-literal=LANGBOT_BOX_CONTROL_TOKEN="$BOX_TOKEN"
+```
+
+Omit the box key when running with `box.enabled=false`. Then:
 
 ```bash
 helm install langbot . --set secrets.existingSecret=my-langbot-secrets
