@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "langbot.fullname" . }}-plugin-runtime
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-runtime
+spec:
+  replicas: {{ .Values.pluginRuntime.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "langbot.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: plugin-runtime
+  template:
+    metadata:
+      labels:
+        {{- include "langbot.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: plugin-runtime
+    spec:
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: langbot-plugin-runtime
+          image: {{ include "langbot.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uv", "run", "--no-sync", "-m", "langbot_plugin.cli.__init__", "rt"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "langbot.configName" . }}
+            - secretRef:
+                name: {{ include "langbot.secretName" . }}
+          {{- with .Values.pluginRuntime.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: runtime
+              containerPort: 5400
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: runtime
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: runtime
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: plugin-data
+              mountPath: /app/data/plugins
+            - name: plugin-runtime-state
+              mountPath: /app/data/plugin-runtime
+          {{- with .Values.pluginRuntime.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.pluginRuntime.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: plugin-data
+          persistentVolumeClaim:
+            claimName: {{ include "langbot.claimName" (dict "root" . "key" "pluginRuntimeData" "suffix" "plugin-runtime-data") }}
+        - name: plugin-runtime-state
+          persistentVolumeClaim:
+            claimName: {{ include "langbot.claimName" (dict "root" . "key" "pluginRuntimeState" "suffix" "plugin-runtime-state") }}
+      {{- with .Values.pluginRuntime.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pluginRuntime.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pluginRuntime.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
