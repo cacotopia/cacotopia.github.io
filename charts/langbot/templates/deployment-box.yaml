@@ -8,6 +8,8 @@ metadata:
     app.kubernetes.io/component: box
 spec:
   replicas: 1
+  # Recreate: hostPath singleton — two Box pods would share-write the node
+  # boxRoot directory and dockerd state; there is no PVC to detach.
   strategy:
     type: Recreate
   selector:
