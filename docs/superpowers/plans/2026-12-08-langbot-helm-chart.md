@@ -1667,16 +1667,16 @@ Web UI:
   # then open http://localhost:5300
 
 Components:
-  - Core (langbot):  5300 WebUI/webhooks, 2280-2290 platform webhooks
+  - Core (langbot):  5300 WebUI/webhooks, {{ .Values.service.webhookPorts | join ", " }} platform webhooks
   - Plugin runtime:  5400 control WebSocket
 {{- if .Values.box.enabled }}
   - Box sandbox:     5410 RPC, hostPath {{ .Values.box.hostPath.boxRoot }} + {{ .Values.box.hostPath.dockerSocket }}
 
 SECURITY: the Box runtime mounts the node Docker socket and effectively has
 root on the node. Schedule it on a trusted/dedicated node pool via
-box.nodeSelector and box.tolerations. For stronger isolation, switch the
-app's box.backend to e2b (provide E2B_API_KEY through box.extraEnv) and set
-box.enabled=false.
+box.nodeSelector and box.tolerations. Set box.enabled=false to remove the
+socket/hostPath mounts and disable sandbox execution; for the e2b cloud
+backend see the chart README.
 {{- else }}
   - Box sandbox:     disabled; Core runs with BOX__ENABLED=false
 {{- end }}
@@ -1710,6 +1710,25 @@ Expected: first prints the Box hostPath line plus the `SECURITY:` block; second 
 git add charts/langbot/templates
 git commit -m "feat(langbot): add post-install NOTES"
 ```
+
+- [ ] **Step 4: Quality-review carry-forward (applied)**
+
+Code-quality review required two accuracy fixes (verified against the
+upstream Sandbox Configuration docs,
+https://langbot.app/docs/en/usage/sandbox/config):
+
+1. Important — the original e2b sentence was mechanically impossible in this
+   chart: there is no `box.backend` value, `box.extraEnv` lands only on the
+   Box Deployment which `box.enabled=false` removes (so the key would be
+   silently dropped), and upstream states `BOX__*` must not be set on the
+   Box service — all `box.*` settings are Core-owned and travel over INIT
+   RPC. Replaced with: node-pool mitigation, an accurate `box.enabled=false`
+   statement (mounts removed, sandbox execution disabled), and a pointer to
+   the README for the e2b path. The full corrected mechanics live in the
+   Task 11 README "Box security model" section.
+2. Minor — the Core line hardcoded the default webhook span `2280-2290`
+   even though `service.webhookPorts` is user-overridable; now renders the
+   actual list via `{{ .Values.service.webhookPorts | join ", " }}`.
 
 ---
 
@@ -1816,9 +1835,32 @@ Mitigations:
 
 - Schedule Box on a dedicated, tainted node pool with
   `box.nodeSelector` / `box.tolerations`.
-- For stronger isolation, run the app's `e2b` sandbox backend instead:
-  provide `E2B_API_KEY` via `box.extraEnv` in the app configuration and
-  set `box.enabled=false` to remove the socket mount entirely.
+- For stronger isolation, use the `e2b` cloud sandbox backend. All `box.*`
+  settings are owned by Core and pushed to Box over its INIT RPC — the Box
+  container does not read `BOX__*` variables — so the configuration belongs
+  on Core via `core.extraEnv`, while Box stays enabled (the Box Runtime
+  performs execution against the E2B cloud):
+
+  ```yaml
+  core:
+    extraEnv:
+      - name: BOX__BACKEND
+        value: e2b
+      - name: BOX__E2B__API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: my-e2b-secret
+            key: E2B_API_KEY
+  ```
+
+  With e2b the node Docker daemon is never used for sandboxes. Chart
+  limitation: v0.1.0 still mounts `docker.sock` and the hostPath on the Box
+  pod whenever `box.enabled=true` — there is no socket-free Box mode yet, so
+  the only way to remove those mounts in this version is `box.enabled=false`,
+  which removes the Box workload and disables sandbox execution entirely
+  (Core runs `BOX__ENABLED=false`). See the upstream
+  [Sandbox Configuration](https://langbot.app/docs/en/usage/sandbox/config)
+  docs.
 
 ## Variant images (Milvus, SeekDB, Valkey Search)
 
