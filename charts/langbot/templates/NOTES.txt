@@ -5,16 +5,16 @@ Web UI:
   # then open http://localhost:5300
 
 Components:
-  - Core (langbot):  5300 WebUI/webhooks, 2280-2290 platform webhooks
+  - Core (langbot):  5300 WebUI/webhooks, {{ .Values.service.webhookPorts | join ", " }} platform webhooks
   - Plugin runtime:  5400 control WebSocket
 {{- if .Values.box.enabled }}
   - Box sandbox:     5410 RPC, hostPath {{ .Values.box.hostPath.boxRoot }} + {{ .Values.box.hostPath.dockerSocket }}
 
 SECURITY: the Box runtime mounts the node Docker socket and effectively has
 root on the node. Schedule it on a trusted/dedicated node pool via
-box.nodeSelector and box.tolerations. For stronger isolation, switch the
-app's box.backend to e2b (provide E2B_API_KEY through box.extraEnv) and set
-box.enabled=false.
+box.nodeSelector and box.tolerations. Set box.enabled=false to remove the
+socket/hostPath mounts and disable sandbox execution; for the e2b cloud
+backend see the chart README.
 {{- else }}
   - Box sandbox:     disabled; Core runs with BOX__ENABLED=false
 {{- end }}
