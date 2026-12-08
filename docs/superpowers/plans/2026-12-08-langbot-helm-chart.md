@@ -1667,7 +1667,7 @@ Web UI:
   # then open http://localhost:5300
 
 Components:
-  - Core (langbot):  5300 WebUI/webhooks, {{ .Values.service.webhookPorts | join ", " }} platform webhooks
+  - Core (langbot):  5300 WebUI/webhooks{{- if .Values.service.webhookPorts }}, {{ .Values.service.webhookPorts | join ", " }} platform webhooks{{- end }}
   - Plugin runtime:  5400 control WebSocket
 {{- if .Values.box.enabled }}
   - Box sandbox:     5410 RPC, hostPath {{ .Values.box.hostPath.boxRoot }} + {{ .Values.box.hostPath.dockerSocket }}
@@ -1729,6 +1729,10 @@ https://langbot.app/docs/en/usage/sandbox/config):
 2. Minor — the Core line hardcoded the default webhook span `2280-2290`
    even though `service.webhookPorts` is user-overridable; now renders the
    actual list via `{{ .Values.service.webhookPorts | join ", " }}`.
+3. Follow-up polish — an empty/null `service.webhookPorts` (valid config)
+   left a doubled space and a dangling "platform webhooks" clause; the
+   clause is now wrapped in `{{- if .Values.service.webhookPorts }}...{{-
+   end }}` so an empty list renders just `5300 WebUI/webhooks`.
 
 ---
 
