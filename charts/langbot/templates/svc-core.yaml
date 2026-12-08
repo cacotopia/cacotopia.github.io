@@ -19,7 +19,7 @@ spec:
       port: 5300
       targetPort: web
       protocol: TCP
-      {{- if eq .Values.service.type "NodePort" }}
+      {{- if include "langbot.isNodePort" . }}
       {{- with (get .Values.service.nodePorts "5300") }}
       nodePort: {{ . }}
       {{- end }}
@@ -31,7 +31,7 @@ spec:
       port: {{ $port }}
       targetPort: {{ $port }}
       protocol: TCP
-      {{- if eq $.Values.service.type "NodePort" }}
+      {{- if include "langbot.isNodePort" $ }}
       {{- with (get $.Values.service.nodePorts (toString $port)) }}
       nodePort: {{ . }}
       {{- end }}

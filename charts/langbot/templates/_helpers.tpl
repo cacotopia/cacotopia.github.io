@@ -41,6 +41,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
 {{- end -}}
 
+{{/* True only when service.type is the string NodePort (non-string
+     values are rejected by validateValues and must not panic eq) */}}
+{{- define "langbot.isNodePort" -}}
+{{- if and (kindIs "string" .Values.service.type) (eq .Values.service.type "NodePort") -}}true{{- end -}}
+{{- end -}}
+
 {{/* Name of the Secret holding the control-plane tokens */}}
 {{- define "langbot.secretName" -}}
 {{- default (printf "%s-control" (include "langbot.fullname" .)) .Values.secrets.existingSecret -}}
@@ -126,7 +132,7 @@ provided — the external Secret owner is then responsible for the keys.
 {{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 48 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 15) stay within the 63-char RFC 1123 label limit") -}}
 {{- end -}}
 {{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
-{{- $problems = concat $problems (list (printf "service.type %q is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
+{{- $problems = concat $problems (list (printf "service.type %v is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
 {{- end -}}
 {{- $seenPorts := list -}}
 {{- range $port := .Values.service.webhookPorts -}}
@@ -145,7 +151,7 @@ provided — the external Secret owner is then responsible for the keys.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if eq .Values.service.type "NodePort" -}}
+{{- if include "langbot.isNodePort" . -}}
 {{- $seenNodePorts := list -}}
 {{- range $key, $np := .Values.service.nodePorts -}}
 {{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
