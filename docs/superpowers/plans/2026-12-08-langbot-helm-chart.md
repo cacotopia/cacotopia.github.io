@@ -981,24 +981,36 @@ spec:
       port: 5300
       targetPort: web
       protocol: TCP
-      {{- if eq .Values.service.type "NodePort" }}
+      {{- if include "langbot.isNodePort" . }}
       {{- with (get .Values.service.nodePorts "5300") }}
       nodePort: {{ . }}
       {{- end }}
       {{- end }}
+    # Numeric targetPort: only 2280 is a named container port, the rest of
+    # the range is bound by the app but not individually declared.
     {{- range $port := .Values.service.webhookPorts }}
     - name: webhook-{{ $port }}
       port: {{ $port }}
-      # Numeric targetPort: only 2280 is a named container port, the rest of
-      # the range is bound by the app but not individually declared.
       targetPort: {{ $port }}
       protocol: TCP
-      {{- if eq $.Values.service.type "NodePort" }}
+      {{- if include "langbot.isNodePort" $ }}
       {{- with (get $.Values.service.nodePorts (toString $port)) }}
       nodePort: {{ . }}
       {{- end }}
       {{- end }}
     {{- end }}
+```
+
+The `langbot.isNodePort` helper (add it to `_helpers.tpl` near
+`langbot.image`) keeps the string type check in one place so a non-string
+`service.type` never reaches Go's `eq` and panics:
+
+```gotemplate
+{{/* True only when service.type is the string NodePort (non-string
+     values are rejected by validateValues and must not panic eq) */}}
+{{- define "langbot.isNodePort" -}}
+{{- if and (kindIs "string" .Values.service.type) (eq .Values.service.type "NodePort") -}}true{{- end -}}
+{{- end -}}
 ```
 
 - [ ] **Step 3: Assert Deployment essentials**
@@ -1055,7 +1067,7 @@ immediately before the final `{{- if $problems -}}` block:
 {{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 48 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 15) stay within the 63-char RFC 1123 label limit") -}}
 {{- end -}}
 {{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
-{{- $problems = concat $problems (list (printf "service.type %q is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
+{{- $problems = concat $problems (list (printf "service.type %v is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
 {{- end -}}
 {{- /* Helm coalesces YAML integers to float64 while --set integers arrive as
      int64; accept either integral type (rejecting fractional values) and
@@ -1077,7 +1089,7 @@ immediately before the final `{{- if $problems -}}` block:
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if eq .Values.service.type "NodePort" -}}
+{{- if include "langbot.isNodePort" . -}}
 {{- $seenNodePorts := list -}}
 {{- range $key, $np := .Values.service.nodePorts -}}
 {{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
@@ -1114,10 +1126,12 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts={2280,2280}' > /tmp/lb-dup.log 2>&1; grep -q "duplicate port 2280" /tmp/lb-dup.log && echo "PASS: duplicate rejected"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.nodePorts.5300=80' > /tmp/lb-np.log 2>&1; grep -q "must be between 30000 and 32767" /tmp/lb-np.log && echo "PASS: nodePort range rejected"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts={}' > /tmp/lb-null.log 2>&1; grep -q "must be an integer port number" /tmp/lb-null.log && echo "PASS: null entry friendly error"
+# Non-string service.type must produce the friendly enum message, not a Go eq panic
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set-json 'service.type=123' > /tmp/lb-type-num.log 2>&1; grep -q "service.type" /tmp/lb-type-num.log && ! grep -q "incompatible types" /tmp/lb-type-num.log && echo "PASS: non-string type friendly error"
 ```
 
 (Override lengths: 49 a's in the first command, 48 a's in the second —
-count carefully.) Expected: seven PASS lines. Re-run `helm lint
+count carefully.) Expected: eight PASS lines. Re-run `helm lint
 charts/langbot` (0 failures) and the kubeconform command from Step 6; the
 normal CI render must still produce 8 resources.
 
