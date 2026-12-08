@@ -5,7 +5,7 @@ Web UI:
   # then open http://localhost:5300
 
 Components:
-  - Core (langbot):  5300 WebUI/webhooks, {{ .Values.service.webhookPorts | join ", " }} platform webhooks
+  - Core (langbot):  5300 WebUI/webhooks{{- if .Values.service.webhookPorts }}, {{ .Values.service.webhookPorts | join ", " }} platform webhooks{{- end }}
   - Plugin runtime:  5400 control WebSocket
 {{- if .Values.box.enabled }}
   - Box sandbox:     5410 RPC, hostPath {{ .Values.box.hostPath.boxRoot }} + {{ .Values.box.hostPath.dockerSocket }}
