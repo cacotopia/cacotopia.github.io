@@ -113,6 +113,15 @@ provided — the external Secret owner is then responsible for the keys.
 {{- if and .Values.box.enabled (not .Values.box.hostPath.dockerSocket) -}}
 {{- $problems = concat $problems (list "box.hostPath.dockerSocket must be a non-empty socket path when box.enabled=true") -}}
 {{- end -}}
+{{- range $key := list "data" "plugins" "pluginRuntimeData" "pluginRuntimeState" -}}
+{{- $block := "" -}}
+{{- with $.Values.persistence -}}
+{{- with index . $key -}}{{- $block = . -}}{{- end -}}
+{{- end -}}
+{{- if not $block -}}
+{{- $problems = concat $problems (list (printf "persistence.%s must not be null; set existingClaim to reuse a PVC or provide storageClass/accessMode/size" $key)) -}}
+{{- end -}}
+{{- end -}}
 {{- if $problems -}}
 {{- fail (printf "langbot chart value validation failed:\n  - %s" (join "\n  - " $problems)) -}}
 {{- end -}}
