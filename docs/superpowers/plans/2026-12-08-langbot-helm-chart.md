@@ -1176,6 +1176,12 @@ metadata:
     app.kubernetes.io/component: plugin-runtime
 spec:
   replicas: {{ .Values.pluginRuntime.replicaCount }}
+  # Recreate: the runtime mounts two RWO PVCs and Core holds a single
+  # control WebSocket to it. A RollingUpdate surge pod cannot re-attach the
+  # same RWO volumes (and two rt processes must not share-write state), so
+  # this hardens the upstream manifest (which leaves strategy unset).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "langbot.selectorLabels" . | nindent 6 }}
@@ -1306,10 +1312,46 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --kub
 
 Expected: `0 <invalid>`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Singleton hardening (Task 7 review carry-forward)**
+
+The plugin runtime is a singleton like Core: two RWO PVCs and one Core
+control WebSocket. Two changes:
+
+1. Add a fail-fast replica guard inside `langbot.validateValues` in
+   `charts/langbot/templates/_helpers.tpl`, directly after the existing
+   Core replica guard:
+
+   ```gotemplate
+   {{- if gt (int .Values.pluginRuntime.replicaCount) 1 -}}
+   {{- $problems = concat $problems (list "pluginRuntime.replicaCount > 1 is not supported: the plugin runtime mounts two RWO PVCs and Core holds a single control WebSocket to it; scaling requires RWX storage and runtime-connection planning") -}}
+   {{- end -}}
+   ```
+
+2. The `strategy: Recreate` block added in the Step 1 template above (with
+   its rationale comment). Also update the `pluginRuntime` block in
+   `charts/langbot/values.yaml` so the `replicaCount: 1` line carries the
+   comment `# Must stay 1; > 1 fails validation (RWO PVCs, single control WS)`.
+
+Verify:
 
 ```bash
-git add charts/langbot/templates
+# Multi-replica rejected with the runtime-specific message
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set pluginRuntime.replicaCount=2 > /tmp/lb-rt-rep.log 2>&1; grep -q "pluginRuntime.replicaCount > 1 is not supported" /tmp/lb-rt-rep.log && echo "PASS: runtime multi-replica rejected"
+# Core guard still independent
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set core.replicaCount=2 > /tmp/lb-core-rep.log 2>&1; grep -q "core.replicaCount > 1 is not supported" /tmp/lb-core-rep.log && echo "PASS: core guard intact"
+# Recreate present on the runtime Deployment
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --show-only templates/deployment-plugin-runtime.yaml | grep -A1 strategy
+# Default single replica still renders all 10 resources
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml | grep -c "^kind:"
+```
+
+Expected: two PASS lines, `type: Recreate`, and resource count `10`.
+Re-run lint and kubeconform (still 0 failures / Valid 10).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add charts/langbot/templates charts/langbot/values.yaml
 git commit -m "feat(langbot): add plugin runtime Deployment and Service"
 ```
 

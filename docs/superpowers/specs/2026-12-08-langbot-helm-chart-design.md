@@ -55,11 +55,16 @@ different commands:
    `-valkey`) are supported simply by setting `image.tag`, e.g.
    `v4.12.0-milvus`; documented in values.yaml comments. All three
    components share one image reference, as upstream does.
-4. **Core is single-replica only.** Upstream states the manifest defaults
-   to SQLite + RWO storage and that multiple Cores require separate
-   database/identity/runtime planning. `core.replicaCount > 1` fails
-   rendering with an explanatory error. Core and Box Deployments keep
-   upstream's `strategy: Recreate`.
+4. **Core and plugin runtime are single-replica only.** Upstream states
+   the manifest defaults to SQLite + RWO storage and that multiple Cores
+   require separate database/identity/runtime planning. Both
+   `core.replicaCount > 1` and `pluginRuntime.replicaCount > 1` fail
+   rendering with explanatory errors: the runtime mounts two RWO PVCs and
+   Core holds one control WebSocket to it. Core and Box keep upstream's
+   `strategy: Recreate`; the plugin runtime also uses `Recreate` (a
+   deliberate hardening beyond the upstream manifest, which leaves its
+   strategy unset) so a surge pod cannot wedge a rollout trying to re-attach
+   the same RWO volumes.
 5. **No Namespace template.** Helm installs into `--namespace`; the
    upstream manifest's Namespace object is intentionally omitted, as in
    the other charts in this repo.
@@ -262,6 +267,9 @@ Four PVCs, one per upstream claim, each:
 
 **`deployment-plugin-runtime.yaml`** (`<fullname>-plugin-runtime`)
 
+- `strategy: Recreate` (hardening beyond upstream; RWO volumes make a
+  surge pod unschedulable), `replicas: pluginRuntime.replicaCount`
+  (validated to stay 1).
 - Command `["uv","run","--no-sync","-m","langbot_plugin.cli.__init__","rt"]`.
 - Port `runtime` 5400.
 - Volumes: `plugin-data` → `/app/data/plugins`,
@@ -330,7 +338,8 @@ full list of problems when:
    - plugin runtime token missing, placeholder, or not 64 lowercase hex.
    - Box enabled and box token missing, placeholder, or not 64 hex.
 2. `ingress.enabled=true` with empty `ingress.hosts`.
-3. `core.replicaCount > 1` (single-Core/SQLite/RWO constraint).
+3. `core.replicaCount > 1` (single-Core/SQLite/RWO constraint) or
+   `pluginRuntime.replicaCount > 1` (two RWO PVCs, single control WebSocket).
 4. Box enabled and `box.hostPath.boxRoot` is empty.
 5. Box enabled and `box.hostPath.dockerSocket` is empty.
 6. Rendered fullname exceeds 48 characters — derived Service DNS labels
