@@ -1,0 +1,175 @@
+# =============================================================================
+# LangBot Helm Chart
+# Minimum viable deployment: fill in the two control-plane tokens below (or
+# point secrets.existingSecret at an externally managed Secret), then run
+# helm install. The Box sandbox is enabled by default and mounts the node
+# Docker socket — read the box.* comments before installing on a shared
+# cluster.
+# =============================================================================
+
+image:
+  repository: "rockchin/langbot"
+  # Empty falls back to Chart.yaml appVersion. Variant images use a suffix
+  # tag, e.g. "v4.12.0-milvus", "v4.12.0-seekdb" or "v4.12.0-valkey".
+  # Core, plugin runtime and Box run different commands from one shared
+  # image, so a suffix tag here is applied to all three workloads.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# -----------------------------------------------------------------------------
+# Non-sensitive configuration (rendered into the ConfigMap)
+# -----------------------------------------------------------------------------
+config:
+  timezone: "Asia/Shanghai"
+  # Process-wide blocking-work admission. Upstream ships both the SYSTEM__*
+  # and LANGBOT_BLOCKING_EXECUTOR_* env names with the same values.
+  blockingExecutor:
+    maxWorkers: "8"
+    maxPending: "128"
+    maxInflightPerScope: "4"
+  skillsRoot: "/app/data/skills"
+  # BOX__DOCKER__CPU_LIMIT_ENABLED (docker-compose parity, Core only)
+  boxDockerCpuLimitEnabled: "true"
+
+# -----------------------------------------------------------------------------
+# Sensitive configuration (rendered into the Secret).
+# Generate each token with: openssl rand -hex 32   (64 lowercase hex chars).
+# When secrets.existingSecret is set this chart creates no Secret; the
+# external Secret must contain the same keys and token validation is skipped.
+# -----------------------------------------------------------------------------
+secrets:
+  existingSecret: ""
+  pluginRuntimeControlToken: ""
+  # Required only while box.enabled=true
+  boxControlToken: ""
+
+# -----------------------------------------------------------------------------
+# Box sandbox runtime. Optional upstream, enabled here for manifest parity.
+# It mounts the node Docker socket and a hostPath, which effectively gives
+# the sandbox root on the node. Pin it to a dedicated tainted node pool via
+# nodeSelector/tolerations, or set enabled=false — Core then renders with
+# BOX__ENABLED=false and no hostPath/docker.sock resources are created.
+# -----------------------------------------------------------------------------
+box:
+  enabled: true
+  hostPath:
+    # This exact absolute path must be identical on the node, inside the
+    # Box container, and inside every sandbox container it spawns: the node
+    # dockerd resolves bind mounts against the node filesystem.
+    boxRoot: "/app/data/box"
+    dockerSocket: "/var/run/docker.sock"
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Persistent storage: four RWO PVCs matching the upstream manifest.
+# existingClaim reuses a pre-provisioned PVC and skips chart creation.
+# Empty storageClass means the cluster default StorageClass.
+# -----------------------------------------------------------------------------
+persistence:
+  data:
+    existingClaim: ""
+    storageClass: ""
+    accessMode: "ReadWriteOnce"
+    size: "10Gi"
+  plugins:
+    existingClaim: ""
+    storageClass: ""
+    accessMode: "ReadWriteOnce"
+    size: "5Gi"
+  pluginRuntimeData:
+    existingClaim: ""
+    storageClass: ""
+    accessMode: "ReadWriteOnce"
+    size: "5Gi"
+  pluginRuntimeState:
+    existingClaim: ""
+    storageClass: ""
+    accessMode: "ReadWriteOnce"
+    size: "5Gi"
+
+# -----------------------------------------------------------------------------
+# Long-running services. Core stays single-replica on purpose: upstream
+# defaults to SQLite with RWO storage, and multi-Core HA needs separate
+# database, instance-identity and runtime-connection planning.
+# -----------------------------------------------------------------------------
+core:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Container-level security context only; pod-level settings live in the
+  # top-level podSecurityContext applied to every workload.
+  securityContext: {}
+
+pluginRuntime:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "2Gi"
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  securityContext: {}
+
+# Applied to all three pods. Intentionally empty by default: the Box
+# workload requires hostPath + docker.sock and the upstream image documents
+# no non-root uid. Set hardening here when your cluster policy requires it.
+podSecurityContext: {}
+
+service:
+  # ClusterIP | NodePort | LoadBalancer — collapses upstream's three
+  # commented-out Service alternatives into one configurable object.
+  type: ClusterIP
+  # Webhook callback ports, rendered as discrete Service ports.
+  webhookPorts:
+    - 2280
+    - 2281
+    - 2282
+    - 2283
+    - 2284
+    - 2285
+    - 2286
+    - 2287
+    - 2288
+    - 2289
+    - 2290
+  # Explicit nodePort numbers keyed by port as strings, e.g.
+  # {"5300": 30300, "2280": 30280}. Only used when type=NodePort; empty
+  # lets Kubernetes allocate node ports.
+  nodePorts: {}
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+  # Required (non-empty) when enabled, enforced at render time.
+  hosts: []
+  tls: []

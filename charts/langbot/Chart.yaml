@@ -1,0 +1,22 @@
+apiVersion: v2
+name: langbot
+description: LangBot AI chatbot and agent platform on Kubernetes
+type: application
+version: 0.1.0
+# image.tag falls back to this value when left empty; pinned to a concrete
+# upstream release so installs are reproducible and rollbacks are safe
+appVersion: "v4.12.0"
+# Target clusters: Kubernetes >= 1.27 (networking.k8s.io/v1 Ingress)
+kubeVersion: ">=1.27-0"
+home: https://langbot.app
+icon: https://langbot.app/docs/langbot-logo.png
+sources:
+  - https://github.com/langbot-app/LangBot
+maintainers:
+  - name: cacotopia
+    url: https://github.com/cacotopia
+keywords:
+  - langbot
+  - ai-agent
+  - chatbot
+  - self-hosted
