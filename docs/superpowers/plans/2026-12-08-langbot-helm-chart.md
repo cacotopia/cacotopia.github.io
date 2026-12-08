@@ -1734,7 +1734,7 @@ manifest for Kubernetes, following the same architecture:
 | Component | Kind | Ports | Storage |
 |---|---|---|---|
 | Core (`langbot`) | Deployment, `Recreate` | 5300, 2280–2290 | PVCs → `/app/data`, `/app/plugins` |
-| Plugin runtime | Deployment | 5400 | PVCs → `/app/data/plugins`, `/app/data/plugin-runtime` |
+| Plugin runtime | Deployment, `Recreate` | 5400 | PVCs → `/app/data/plugins`, `/app/data/plugin-runtime` |
 | Box sandbox (optional) | Deployment, `Recreate` | 5410 | hostPath `/app/data/box` + node Docker socket |
 
 All three run the same image `rockchin/langbot:<tag>` with different
@@ -1885,6 +1885,7 @@ without hosts fails at render time.
 | `persistence.*.size` | 10Gi / 3× 5Gi | PVC sizes |
 | `core.replicaCount` | `1` | Must stay 1; multi-Core HA is unsupported upstream |
 | `core.resources` | 500m/1Gi–2000m/4Gi | Core compute resources |
+| `pluginRuntime.replicaCount` | `1` | Must stay 1; RWO PVCs and a single control WebSocket |
 | `pluginRuntime.resources` | 250m/512Mi–1000m/2Gi | Runtime compute resources |
 | `podSecurityContext` | `{}` | Applied to all three pods |
 | `service.type` | `ClusterIP` | ClusterIP / NodePort / LoadBalancer |
