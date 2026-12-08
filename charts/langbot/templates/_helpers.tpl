@@ -122,6 +122,9 @@ provided — the external Secret owner is then responsible for the keys.
 {{- $problems = concat $problems (list (printf "persistence.%s must not be null; set existingClaim to reuse a PVC or provide storageClass/accessMode/size" $key)) -}}
 {{- end -}}
 {{- end -}}
+{{- if gt (len (include "langbot.fullname" .)) 47 -}}
+{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 47 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 16) stay within the 63-char RFC 1123 label limit") -}}
+{{- end -}}
 {{- if $problems -}}
 {{- fail (printf "langbot chart value validation failed:\n  - %s" (join "\n  - " $problems)) -}}
 {{- end -}}
