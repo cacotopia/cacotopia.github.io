@@ -379,8 +379,10 @@ Run, from the repo root:
 helm template langbot charts/langbot > /tmp/lb-no-values.log 2>&1; grep -q "pluginRuntimeControlToken is required" /tmp/lb-no-values.log && echo "PASS: missing tokens rejected"
 helm template langbot charts/langbot --set secrets.pluginRuntimeControlToken=short --set secrets.boxControlToken=short > /tmp/lb-bad-hex.log 2>&1; grep -q "64 lowercase hex characters" /tmp/lb-bad-hex.log && echo "PASS: bad hex rejected"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set core.replicaCount=2 > /tmp/lb-replica.log 2>&1; grep -q "replicaCount > 1 is not supported" /tmp/lb-replica.log && echo "PASS: multi-replica rejected"
-helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set ingress.enabled=true --set 'ingress.hosts={}' > /tmp/lb-ingress.log 2>&1; grep -q "ingress.hosts is empty" /tmp/lb-ingress.log && echo "PASS: hostless ingress rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set ingress.enabled=true --set ingress.hosts=null > /tmp/lb-ingress.log 2>&1; grep -q "ingress.hosts is empty" /tmp/lb-ingress.log && echo "PASS: hostless ingress rejected"
 ```
+
+Note: use `--set ingress.hosts=null`, not `--set 'ingress.hosts={}'` — Helm 3.22 parses the latter into `[""]` (a list containing one empty string), which is truthy and bypasses the empty-list check.
 
 Expected now: four `PASS` lines do NOT appear (templates do not exist yet; helm fails with `no templates`).
 
@@ -1701,7 +1703,7 @@ Run:
 helm template langbot charts/langbot > /tmp/m1.log 2>&1; grep -q "pluginRuntimeControlToken is required" /tmp/m1.log && echo "PASS missing-tokens"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set secrets.existingSecret= --set secrets.pluginRuntimeControlToken=CHANGE-ME > /tmp/m2.log 2>&1; grep -q "placeholder" /tmp/m2.log && echo "PASS placeholder"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set core.replicaCount=2 > /tmp/m3.log 2>&1; grep -q "replicaCount > 1" /tmp/m3.log && echo "PASS replicas"
-helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'ingress.hosts={}' > /tmp/m4.log 2>&1; grep -q "ingress.hosts is empty" /tmp/m4.log && echo "PASS no-hosts"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set ingress.hosts=null > /tmp/m4.log 2>&1; grep -q "ingress.hosts is empty" /tmp/m4.log && echo "PASS no-hosts"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set box.enabled=false --set secrets.boxControlToken= > /tmp/m5.log 2>&1; echo "exit=$?"
 ```
 
