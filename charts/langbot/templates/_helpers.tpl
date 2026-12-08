@@ -113,6 +113,9 @@ provided — the external Secret owner is then responsible for the keys.
 {{- if gt (int .Values.core.replicaCount) 1 -}}
 {{- $problems = concat $problems (list "core.replicaCount > 1 is not supported: upstream defaults to SQLite with RWO storage and multi-Core HA requires separate database, identity and runtime-connection planning") -}}
 {{- end -}}
+{{- if gt (int .Values.pluginRuntime.replicaCount) 1 -}}
+{{- $problems = concat $problems (list "pluginRuntime.replicaCount > 1 is not supported: the plugin runtime mounts two RWO PVCs and Core holds a single control WebSocket to it; scaling requires RWX storage and runtime-connection planning") -}}
+{{- end -}}
 {{- if and .Values.box.enabled (not .Values.box.hostPath.boxRoot) -}}
 {{- $problems = concat $problems (list "box.hostPath.boxRoot must be a non-empty absolute path when box.enabled=true") -}}
 {{- end -}}

@@ -126,6 +126,7 @@ core:
   securityContext: {}
 
 pluginRuntime:
+  # Must stay 1; > 1 fails validation (RWO PVCs, single control WS)
   replicaCount: 1
   resources:
     requests:

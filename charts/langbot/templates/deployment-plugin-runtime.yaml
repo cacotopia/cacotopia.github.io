@@ -7,6 +7,12 @@ metadata:
     app.kubernetes.io/component: plugin-runtime
 spec:
   replicas: {{ .Values.pluginRuntime.replicaCount }}
+  # Recreate: the runtime mounts two RWO PVCs and Core holds a single
+  # control WebSocket to it. A RollingUpdate surge pod cannot re-attach the
+  # same RWO volumes (and two rt processes must not share-write state), so
+  # this hardens the upstream manifest (which leaves strategy unset).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "langbot.selectorLabels" . | nindent 6 }}
