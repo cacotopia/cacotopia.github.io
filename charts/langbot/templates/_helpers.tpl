@@ -55,7 +55,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
      (dict "root" . "key" "data" "suffix" "data")
      Existing claim wins; otherwise <fullname>-<suffix>. */}}
 {{- define "langbot.claimName" -}}
-{{- $existing := index .root.Values.persistence .key "existingClaim" -}}
+{{- $existing := "" -}}
+{{- with .root.Values.persistence -}}
+{{- with index . $.key -}}
+{{- $existing = .existingClaim -}}
+{{- end -}}
+{{- end -}}
 {{- default (printf "%s-%s" (include "langbot.fullname" .root) .suffix) $existing -}}
 {{- end -}}
 
