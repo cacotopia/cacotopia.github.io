@@ -1057,11 +1057,16 @@ immediately before the final `{{- if $problems -}}` block:
 {{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
 {{- $problems = concat $problems (list (printf "service.type %q is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
 {{- end -}}
+{{- /* Helm coalesces YAML integers to float64 while --set integers arrive as
+     int64; accept either integral type (rejecting fractional values) and
+     normalize with int before comparisons. */ -}}
 {{- $seenPorts := list -}}
 {{- range $port := .Values.service.webhookPorts -}}
-{{- if not (kindIs "int64" $port) -}}
+{{- if not (or (kindIs "int64" $port) (and (kindIs "float64" $port) (eq $port (float64 (int $port))))) -}}
 {{- $problems = concat $problems (list (printf "service.webhookPorts entry %v must be an integer port number" $port)) -}}
-{{- else if or (lt $port 1) (gt $port 65535) -}}
+{{- else -}}
+{{- $port = int $port -}}
+{{- if or (lt $port 1) (gt $port 65535) -}}
 {{- $problems = concat $problems (list (printf "service.webhookPorts entry %d must be between 1 and 65535" $port)) -}}
 {{- else if eq $port 5300 -}}
 {{- $problems = concat $problems (list "service.webhookPorts must not contain 5300; that port is used by the web Service port") -}}
@@ -1071,15 +1076,21 @@ immediately before the final `{{- if $problems -}}` block:
 {{- $seenPorts = append $seenPorts $port -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
 {{- if eq .Values.service.type "NodePort" -}}
 {{- $seenNodePorts := list -}}
 {{- range $key, $np := .Values.service.nodePorts -}}
+{{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%v must be an integer node port number" $key $np)) -}}
+{{- else -}}
+{{- $np = int $np -}}
 {{- if or (lt $np 30000) (gt $np 32767) -}}
 {{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%d must be between 30000 and 32767" $key $np)) -}}
 {{- else if has $np $seenNodePorts -}}
 {{- $problems = concat $problems (list (printf "service.nodePorts contains duplicate nodePort %d" $np)) -}}
 {{- else -}}
 {{- $seenNodePorts = append $seenNodePorts $np -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -1100,14 +1111,27 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set
 # Service validation
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set service.type=Wibble > /tmp/lb-type.log 2>&1; grep -q "service.type" /tmp/lb-type.log && echo "PASS: bad type rejected"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts[0]=5300' > /tmp/lb-5300.log 2>&1; grep -q "must not contain 5300" /tmp/lb-5300.log && echo "PASS: 5300 collision rejected"
-helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts[1]=2280' > /tmp/lb-dup.log 2>&1; grep -q "duplicate port 2280" /tmp/lb-dup.log && echo "PASS: duplicate rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts={2280,2280}' > /tmp/lb-dup.log 2>&1; grep -q "duplicate port 2280" /tmp/lb-dup.log && echo "PASS: duplicate rejected"
 helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.nodePorts.5300=80' > /tmp/lb-np.log 2>&1; grep -q "must be between 30000 and 32767" /tmp/lb-np.log && echo "PASS: nodePort range rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts={}' > /tmp/lb-null.log 2>&1; grep -q "must be an integer port number" /tmp/lb-null.log && echo "PASS: null entry friendly error"
 ```
 
 (Override lengths: 49 a's in the first command, 48 a's in the second —
-count carefully.) Expected: six PASS lines. Re-run `helm lint
+count carefully.) Expected: seven PASS lines. Re-run `helm lint
 charts/langbot` (0 failures) and the kubeconform command from Step 6; the
 normal CI render must still produce 8 resources.
+
+Two Helm 3.22 runtime quirks shape this validation:
+
+- YAML integers coalesce through JSON as `float64`, while `--set`
+  integers arrive as `int64`, so the integer check accepts either type
+  and rejects fractional values (`eq $port (float64 (int $port))`), then
+  normalizes with `int`. A naive `kindIs "int64"` rejects every port
+  listed in a values file.
+- `--set 'webhookPorts[1]=x'` replaces the whole list with
+  `[null, x]` rather than merging an index, so duplicate tests use the
+  brace form `{2280,2280}` (or `--set-json`); the null element produced
+  by `={}` is caught by the integer check with a friendly message.
 
 - [ ] **Step 8: Commit**
 
