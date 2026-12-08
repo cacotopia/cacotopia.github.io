@@ -13,7 +13,9 @@ manifest for Kubernetes, following the same architecture:
 | Box sandbox (optional) | Deployment, `Recreate` | 5410 | hostPath `/app/data/box` + node Docker socket |
 
 All three run the same image `rockchin/langbot:<tag>` with different
-commands. The chart requires Kubernetes >= 1.27.
+entrypoint commands: Core uses the image's default entrypoint, while the
+plugin runtime and the Box sandbox override it. The chart requires
+Kubernetes >= 1.27.
 
 ## Prerequisites
 
@@ -24,6 +26,9 @@ commands. The chart requires Kubernetes >= 1.27.
   path).
 
 ## Install
+
+Commands below assume your working directory is `charts/langbot/` (they use
+`.` as the chart path; from the repo root, replace `.` with `charts/langbot`).
 
 1. Generate the control-plane tokens:
 
@@ -40,12 +45,20 @@ commands. The chart requires Kubernetes >= 1.27.
      --set secrets.boxControlToken="$BOX_TOKEN"
    ```
 
+The chart stores both tokens in a Secret named `langbot-control` (rendered
+as `<fullname>-control`); inspect it with `kubectl get secret langbot-control`.
+
 3. Open the Web UI:
 
    ```bash
    kubectl port-forward svc/langbot 5300:5300
    # http://localhost:5300
    ```
+
+`svc/langbot` matches the release name `langbot` used above. With a different
+release name the Service is named from that release (e.g. release `mybot`
+renders `mybot-langbot`); the post-install NOTES.txt always prints the exact
+port-forward command and namespace.
 
 ### Without the sandbox
 
@@ -92,10 +105,12 @@ Mitigations:
 - Schedule Box on a dedicated, tainted node pool with
   `box.nodeSelector` / `box.tolerations`.
 - For stronger isolation, use the `e2b` cloud sandbox backend. All `box.*`
-  settings are owned by Core and pushed to Box over its INIT RPC — the Box
-  container does not read `BOX__*` variables — so the configuration belongs
-  on Core via `core.extraEnv`, while Box stays enabled (the Box Runtime
-  performs execution against the E2B cloud):
+  sandbox settings are owned by Core and pushed to Box over its INIT RPC —
+  the Box Runtime does not read sandbox `BOX__*` settings (the
+  `BOX__RUNTIME__ENDPOINT` it also receives through the shared ConfigMap is
+  chart-injected connection config consumed by Core) — so the e2b
+  configuration belongs on Core via `core.extraEnv`, while Box stays enabled
+  (the Box Runtime performs execution against the E2B cloud):
 
   ```yaml
   core:
@@ -161,6 +176,9 @@ without hosts fails at render time.
 
 ## Values
 
+The table covers the most commonly tuned keys. Every key has an inline
+comment in [`values.yaml`](values.yaml), which is the complete reference.
+
 | Key | Default | Description |
 |---|---|---|
 | `image.repository` | `rockchin/langbot` | Image shared by all components |
@@ -186,6 +204,7 @@ without hosts fails at render time.
 | `pluginRuntime.replicaCount` | `1` | Must stay 1; RWO PVCs and a single control WebSocket |
 | `pluginRuntime.resources` | 250m/512Mi–1000m/2Gi | Runtime compute resources |
 | `podSecurityContext` | `{}` | Applied to all three pods |
+| `core.extraEnv` / `pluginRuntime.extraEnv` / `box.extraEnv` | `[]` | Extra env vars appended to that workload's container |
 | `service.type` | `ClusterIP` | ClusterIP / NodePort / LoadBalancer |
 | `service.webhookPorts` | 2280–2290 | Service webhook ports |
 | `service.nodePorts` | `{}` | Explicit NodePort numbers (`"5300": 30300`) |
