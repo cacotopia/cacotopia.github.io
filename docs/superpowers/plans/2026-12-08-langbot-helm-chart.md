@@ -1378,6 +1378,8 @@ metadata:
     app.kubernetes.io/component: box
 spec:
   replicas: 1
+  # Recreate: hostPath singleton — two Box pods would share-write the node
+  # boxRoot directory and dockerd state; there is no PVC to detach.
   strategy:
     type: Recreate
   selector:
@@ -1546,6 +1548,18 @@ Expected: `0 <invalid>`.
 git add charts/langbot/templates
 git commit -m "feat(langbot): add optional Box sandbox Deployment and Service"
 ```
+
+- [ ] **Step 8: Quality-review carry-forward (applied)**
+
+Code-quality review found no Important issues. Two Minor items:
+
+1. Accepted (commit `fe02dda`): the Box `strategy: Recreate` now carries the
+   same rationale comment style as the sibling Deployments (see the Step 1
+   snippet — hostPath singleton, shared-write/dockerd-state rationale).
+2. Declined: a per-container `box.securityContext` knob. The docker.sock +
+   hostPath mounts are already node-root-equivalent, so the knob adds surface
+   without an isolation boundary; recorded as an explicit non-goal in the
+   design spec. Pod-level `podSecurityContext` still covers Box.
 
 ---
 

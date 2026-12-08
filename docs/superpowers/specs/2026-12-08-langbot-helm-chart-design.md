@@ -385,3 +385,7 @@ is responsible), matching omnara's precedent.
   startupProbe window covers legacy import.
 - No subchart dependencies (no PostgreSQL/Redis bundled).
 - No `lookup`-based generated secrets — tokens are explicit inputs.
+- No per-container `box.securityContext` knob — the Box container's
+  docker.sock + hostPath mounts are already node-root-equivalent, so a
+  security-context toggle adds surface without a real isolation boundary;
+  pod-level `podSecurityContext` still applies to all three workloads.
