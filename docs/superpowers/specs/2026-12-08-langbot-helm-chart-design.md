@@ -333,12 +333,16 @@ full list of problems when:
 3. `core.replicaCount > 1` (single-Core/SQLite/RWO constraint).
 4. Box enabled and `box.hostPath.boxRoot` is empty.
 5. Box enabled and `box.hostPath.dockerSocket` is empty.
-6. Rendered fullname exceeds 47 characters — derived Service DNS labels
-   (`<fullname>-plugin-runtime`, suffix length 16) would cross the 63-char
+6. Rendered fullname exceeds 48 characters — derived Service DNS labels
+   (`<fullname>-plugin-runtime`, suffix length 15) would cross the 63-char
    RFC 1123 label limit.
 7. Any of the four `persistence.*` blocks is null/absent — a friendly
    error replaces the Go nil-pointer panic that the PVC template would
    otherwise raise.
+8. `service.type` outside ClusterIP/NodePort/LoadBalancer; a
+   `service.webhookPorts` entry that is non-numeric, out of 1–65535,
+   equal to 5300, or duplicated; under NodePort, a `service.nodePorts`
+   value outside 30000–32767 or duplicated.
 
 With `existingSecret` set, token checks are skipped (the external owner
 is responsible), matching omnara's precedent.

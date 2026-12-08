@@ -1041,33 +1041,73 @@ helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --kub
 
 Expected: `0 <invalid>` and a non-zero `valid` count.
 
-- [ ] **Step 7: Add the fullname-length DNS guard (Task 4 review carry-forward)**
+- [ ] **Step 7: Add the fullname-length DNS guard and Service input validation (Task 4/6 review carry-forwards)**
 
 Service names are derived as `<fullname>`, `<fullname>-plugin-runtime` and
 `<fullname>-box`. A single DNS label must not exceed 63 characters, and the
-longest suffix (`-plugin-runtime`) is 16 characters, so the rendered
-fullname must be at most 47 characters. Add this check inside
+longest suffix (`-plugin-runtime`) is 15 characters, so the rendered
+fullname must be at most 48 characters. Add these checks inside
 `langbot.validateValues` in `charts/langbot/templates/_helpers.tpl`,
 immediately before the final `{{- if $problems -}}` block:
 
 ```gotemplate
-{{- if gt (len (include "langbot.fullname" .)) 47 -}}
-{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 47 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 16) stay within the 63-char RFC 1123 label limit") -}}
+{{- if gt (len (include "langbot.fullname" .)) 48 -}}
+{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 48 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 15) stay within the 63-char RFC 1123 label limit") -}}
+{{- end -}}
+{{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
+{{- $problems = concat $problems (list (printf "service.type %q is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
+{{- end -}}
+{{- $seenPorts := list -}}
+{{- range $port := .Values.service.webhookPorts -}}
+{{- if not (kindIs "int64" $port) -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts entry %v must be an integer port number" $port)) -}}
+{{- else if or (lt $port 1) (gt $port 65535) -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts entry %d must be between 1 and 65535" $port)) -}}
+{{- else if eq $port 5300 -}}
+{{- $problems = concat $problems (list "service.webhookPorts must not contain 5300; that port is used by the web Service port") -}}
+{{- else if has $port $seenPorts -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts contains duplicate port %d" $port)) -}}
+{{- else -}}
+{{- $seenPorts = append $seenPorts $port -}}
+{{- end -}}
+{{- end -}}
+{{- if eq .Values.service.type "NodePort" -}}
+{{- $seenNodePorts := list -}}
+{{- range $key, $np := .Values.service.nodePorts -}}
+{{- if or (lt $np 30000) (gt $np 32767) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%d must be between 30000 and 32767" $key $np)) -}}
+{{- else if has $np $seenNodePorts -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts contains duplicate nodePort %d" $np)) -}}
+{{- else -}}
+{{- $seenNodePorts = append $seenNodePorts $np -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 ```
 
-Verify both sides of the boundary:
+Also move the "Numeric targetPort" comment in
+`charts/langbot/templates/svc-core.yaml` from inside the `range` body to
+just above the `{{- range $port := .Values.service.webhookPorts }}` line,
+so the rendered Service does not repeat the comment 11 times.
+
+Verify both sides of the boundary and the new validation:
 
 ```bash
-# 48-char fullname must fail
-helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-long.log 2>&1; grep -q "must be <= 47 characters" /tmp/lb-long.log && echo "PASS: long fullname rejected"
-# 47-char fullname must render
-helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-ok.log 2>&1 && echo "PASS: 47-char fullname accepted"
+# 49-char fullname must fail (49 + 15 = 64 > 63)
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-long.log 2>&1; grep -q "must be <= 48 characters" /tmp/lb-long.log && echo "PASS: 49-char fullname rejected"
+# 48-char fullname must render (48 + 15 = 63, exactly at the RFC 1123 limit)
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set fullnameOverride=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > /tmp/lb-ok.log 2>&1 && echo "PASS: 48-char fullname accepted"
+# Service validation
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set service.type=Wibble > /tmp/lb-type.log 2>&1; grep -q "service.type" /tmp/lb-type.log && echo "PASS: bad type rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts[0]=5300' > /tmp/lb-5300.log 2>&1; grep -q "must not contain 5300" /tmp/lb-5300.log && echo "PASS: 5300 collision rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.webhookPorts[1]=2280' > /tmp/lb-dup.log 2>&1; grep -q "duplicate port 2280" /tmp/lb-dup.log && echo "PASS: duplicate rejected"
+helm template langbot charts/langbot -f charts/langbot/ci/test-values.yaml --set 'service.nodePorts.5300=80' > /tmp/lb-np.log 2>&1; grep -q "must be between 30000 and 32767" /tmp/lb-np.log && echo "PASS: nodePort range rejected"
 ```
 
-Expected: both PASS lines. Re-run `helm lint charts/langbot` (0 failures) and
-the kubeconform command from Step 6, then include `_helpers.tpl` in the
-commit below.
+(Override lengths: 49 a's in the first command, 48 a's in the second —
+count carefully.) Expected: six PASS lines. Re-run `helm lint
+charts/langbot` (0 failures) and the kubeconform command from Step 6; the
+normal CI render must still produce 8 resources.
 
 - [ ] **Step 8: Commit**
 
@@ -1699,6 +1739,17 @@ A suffix tag applies to all three workloads (Core, plugin runtime and
 Box), because the chart uses one shared image reference and upstream
 publishes the suffixed images from the same Dockerfile with the extra
 backend dependencies added.
+
+## Service and webhook ports
+
+The Core Service exposes 5300 plus the webhook range 2280–2290 (12 ports
+by default). `service.type` accepts `ClusterIP`, `NodePort` or
+`LoadBalancer`; with NodePort, map explicit node ports via
+`service.nodePorts`. Render-time validation rejects invalid types,
+duplicate or out-of-range webhook ports, and NodePort values outside
+30000–32767. Kubernetes itself imposes no Service port-count cap, but
+cloud LoadBalancer providers apply their own (typically higher) limits —
+trim `service.webhookPorts` if your provider rejects the default set.
 
 ## Ingress
 
