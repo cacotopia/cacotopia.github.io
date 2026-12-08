@@ -2060,3 +2060,35 @@ accepted and applied in a follow-up README commit:
 - Helper names used consistently: `langbot.fullname`, `langbot.image`, `langbot.configName`, `langbot.secretName`, `langbot.claimName` (dict call with `root`), `langbot.isHex64`, `langbot.hasPlaceholder`, `langbot.validateValues`.
 - Service names referenced by the ConfigMap (`<fullname>-plugin-runtime`, `<fullname>-box`) match the Service templates exactly.
 - The Task 11 Step 4 expected count is 11 resources with Box off and Ingress on; the CI-values full render is 13 resources.
+
+---
+
+## Final whole-chart review carry-forward (applied)
+
+A holistic cross-cutting review (all 11 tasks complete) returned APPROVED with
+no Important findings and one Minor, fixed before merge because chart version
+`0.1.0` is packaged only once. The follow-up surfaced a second edge of the
+same input-validation class, so two commits harden `service.nodePorts`:
+
+- Null `service.nodePorts` under `service.type=NodePort` crashed
+  `svc-core.yaml` with an opaque Go type error (the validation `range`
+  tolerates nil and passed, then the Service template dereferenced it).
+  Coalesce nil to an empty map at both `get` call sites with `| default dict`,
+  so null behaves like the documented empty map `{}` (Kubernetes
+  auto-allocates node ports).
+- A non-map `nodePorts` (a list or scalar) could still slip past the per-entry
+  range — a list of otherwise-valid integers such as `[30300]` produced no
+  validation problem and then panicked in the Service template. Added a
+  structural guard in `langbot.validateValues`: under NodePort, a non-nil,
+  non-map `nodePorts` fails fast with "must be a map of Service port names to
+  node ports (e.g. \"5300\": 30300), not a list or scalar", and the entry-level
+  range is now wrapped in `kindIs "map"` so non-maps never reach it. The two
+  NodePort `printf` message keys use `%v` (not `%s`) so range keys never render
+  a `%!s(...)` artifact. ClusterIP is unaffected — the whole block is gated by
+  `langbot.isNodePort`.
+
+Informational, intentionally unchanged: `--set ingress.hosts={}` parses to
+`[""]` (Helm strvals quirk; `=null` correctly fails), and at the 48-char
+fullname ceiling the longest PVC names reach ~69 chars — valid because PVC
+names are DNS subdomains (253 limit) referenced by exact claimName, not DNS
+labels; the 48-char guard is correctly scoped to Service labels (63 limit).
