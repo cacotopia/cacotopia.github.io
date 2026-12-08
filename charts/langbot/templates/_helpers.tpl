@@ -122,8 +122,45 @@ provided — the external Secret owner is then responsible for the keys.
 {{- $problems = concat $problems (list (printf "persistence.%s must not be null; set existingClaim to reuse a PVC or provide storageClass/accessMode/size" $key)) -}}
 {{- end -}}
 {{- end -}}
-{{- if gt (len (include "langbot.fullname" .)) 47 -}}
-{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 47 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 16) stay within the 63-char RFC 1123 label limit") -}}
+{{- if gt (len (include "langbot.fullname" .)) 48 -}}
+{{- $problems = concat $problems (list "release name/nameOverride/fullnameOverride too long: rendered fullname must be <= 48 characters so derived Service DNS labels (<fullname>-plugin-runtime adds 15) stay within the 63-char RFC 1123 label limit") -}}
+{{- end -}}
+{{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
+{{- $problems = concat $problems (list (printf "service.type %q is invalid; use ClusterIP, NodePort or LoadBalancer" .Values.service.type)) -}}
+{{- end -}}
+{{- $seenPorts := list -}}
+{{- range $port := .Values.service.webhookPorts -}}
+{{- if not (or (kindIs "int64" $port) (and (kindIs "float64" $port) (eq $port (float64 (int $port))))) -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts entry %v must be an integer port number" $port)) -}}
+{{- else -}}
+{{- $port = int $port -}}
+{{- if or (lt $port 1) (gt $port 65535) -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts entry %d must be between 1 and 65535" $port)) -}}
+{{- else if eq $port 5300 -}}
+{{- $problems = concat $problems (list "service.webhookPorts must not contain 5300; that port is used by the web Service port") -}}
+{{- else if has $port $seenPorts -}}
+{{- $problems = concat $problems (list (printf "service.webhookPorts contains duplicate port %d" $port)) -}}
+{{- else -}}
+{{- $seenPorts = append $seenPorts $port -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if eq .Values.service.type "NodePort" -}}
+{{- $seenNodePorts := list -}}
+{{- range $key, $np := .Values.service.nodePorts -}}
+{{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%v must be an integer node port number" $key $np)) -}}
+{{- else -}}
+{{- $np = int $np -}}
+{{- if or (lt $np 30000) (gt $np 32767) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%d must be between 30000 and 32767" $key $np)) -}}
+{{- else if has $np $seenNodePorts -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts contains duplicate nodePort %d" $np)) -}}
+{{- else -}}
+{{- $seenNodePorts = append $seenNodePorts $np -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if $problems -}}
 {{- fail (printf "langbot chart value validation failed:\n  - %s" (join "\n  - " $problems)) -}}

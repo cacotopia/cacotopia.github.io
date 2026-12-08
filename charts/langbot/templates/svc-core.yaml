@@ -24,11 +24,11 @@ spec:
       nodePort: {{ . }}
       {{- end }}
       {{- end }}
+    # Numeric targetPort: only 2280 is a named container port, the rest of
+    # the range is bound by the app but not individually declared.
     {{- range $port := .Values.service.webhookPorts }}
     - name: webhook-{{ $port }}
       port: {{ $port }}
-      # Numeric targetPort: only 2280 is a named container port, the rest of
-      # the range is bound by the app but not individually declared.
       targetPort: {{ $port }}
       protocol: TCP
       {{- if eq $.Values.service.type "NodePort" }}
