@@ -1,0 +1,114 @@
+{{/* Chart name */}}
+{{- define "langbot.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Release-qualified name */}}
+{{- define "langbot.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Chart label */}}
+{{- define "langbot.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* Standard labels */}}
+{{- define "langbot.labels" -}}
+helm.sh/chart: {{ include "langbot.chart" . }}
+{{ include "langbot.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{/* Pod selector labels */}}
+{{- define "langbot.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "langbot.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{/* Single image reference shared by Core, plugin runtime and Box */}}
+{{- define "langbot.image" -}}
+{{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
+{{- end -}}
+
+{{/* Name of the Secret holding the control-plane tokens */}}
+{{- define "langbot.secretName" -}}
+{{- default (printf "%s-control" (include "langbot.fullname" .)) .Values.secrets.existingSecret -}}
+{{- end -}}
+
+{{/* Name of the ConfigMap */}}
+{{- define "langbot.configName" -}}
+{{- printf "%s-config" (include "langbot.fullname" .) -}}
+{{- end -}}
+
+{{/* PVC claim name. Call with dict:
+     (dict "root" . "key" "data" "suffix" "data")
+     Existing claim wins; otherwise <fullname>-<suffix>. */}}
+{{- define "langbot.claimName" -}}
+{{- $existing := index .root.Values.persistence .key "existingClaim" -}}
+{{- default (printf "%s-%s" (include "langbot.fullname" .root) .suffix) $existing -}}
+{{- end -}}
+
+{{/* True for exactly 64 lowercase hex characters (openssl rand -hex 32) */}}
+{{- define "langbot.isHex64" -}}
+{{- if and (kindIs "string" .) (regexMatch "^[0-9a-f]{64}$" .) -}}true{{- end -}}
+{{- end -}}
+
+{{/* Placeholder markers rejected wherever a real token is required */}}
+{{- define "langbot.hasPlaceholder" -}}
+{{- if and (kindIs "string" .) (or (contains "REPLACE_ME" .) (contains "CHANGE-ME" .)) -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Fail-fast value validation. Emits nothing on success; aborts rendering with
+the full list of problems. Skipped entirely when secrets.existingSecret is
+provided — the external Secret owner is then responsible for the keys.
+*/}}
+{{- define "langbot.validateValues" -}}
+{{- $problems := list -}}
+{{- if not .Values.secrets.existingSecret -}}
+{{- $rt := .Values.secrets.pluginRuntimeControlToken -}}
+{{- if not $rt -}}
+{{- $problems = concat $problems (list "secrets.pluginRuntimeControlToken is required (openssl rand -hex 32, 64 lowercase hex chars)") -}}
+{{- else if include "langbot.hasPlaceholder" $rt -}}
+{{- $problems = concat $problems (list "secrets.pluginRuntimeControlToken still contains a REPLACE_ME/CHANGE-ME placeholder; generate a real token with: openssl rand -hex 32") -}}
+{{- else if not (include "langbot.isHex64" $rt) -}}
+{{- $problems = concat $problems (list "secrets.pluginRuntimeControlToken must be exactly 64 lowercase hex characters (openssl rand -hex 32)") -}}
+{{- end -}}
+{{- if .Values.box.enabled -}}
+{{- $box := .Values.secrets.boxControlToken -}}
+{{- if not $box -}}
+{{- $problems = concat $problems (list "secrets.boxControlToken is required when box.enabled=true (openssl rand -hex 32, 64 lowercase hex chars)") -}}
+{{- else if include "langbot.hasPlaceholder" $box -}}
+{{- $problems = concat $problems (list "secrets.boxControlToken still contains a REPLACE_ME/CHANGE-ME placeholder; generate a real token with: openssl rand -hex 32") -}}
+{{- else if not (include "langbot.isHex64" $box) -}}
+{{- $problems = concat $problems (list "secrets.boxControlToken must be exactly 64 lowercase hex characters (openssl rand -hex 32)") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.hosts) -}}
+{{- $problems = concat $problems (list "ingress.enabled=true but ingress.hosts is empty; set at least one host") -}}
+{{- end -}}
+{{- if gt (int .Values.core.replicaCount) 1 -}}
+{{- $problems = concat $problems (list "core.replicaCount > 1 is not supported: upstream defaults to SQLite with RWO storage and multi-Core HA requires separate database, identity and runtime-connection planning") -}}
+{{- end -}}
+{{- if and .Values.box.enabled (not .Values.box.hostPath.boxRoot) -}}
+{{- $problems = concat $problems (list "box.hostPath.boxRoot must be a non-empty absolute path when box.enabled=true") -}}
+{{- end -}}
+{{- if and .Values.box.enabled (not .Values.box.hostPath.dockerSocket) -}}
+{{- $problems = concat $problems (list "box.hostPath.dockerSocket must be a non-empty socket path when box.enabled=true") -}}
+{{- end -}}
+{{- if $problems -}}
+{{- fail (printf "langbot chart value validation failed:\n  - %s" (join "\n  - " $problems)) -}}
+{{- end -}}
+{{- end -}}
