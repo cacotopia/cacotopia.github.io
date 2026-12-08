@@ -155,6 +155,10 @@ provided — the external Secret owner is then responsible for the keys.
 {{- end -}}
 {{- end -}}
 {{- if include "langbot.isNodePort" . -}}
+{{- if and .Values.service.nodePorts (not (kindIs "map" .Values.service.nodePorts)) -}}
+{{- $problems = concat $problems (list "service.nodePorts must be a map of Service port names to node ports (e.g. \"5300\": 30300), not a list or scalar") -}}
+{{- end -}}
+{{- if kindIs "map" .Values.service.nodePorts -}}
 {{- $seenNodePorts := list -}}
 {{- range $key, $np := .Values.service.nodePorts -}}
 {{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
@@ -162,11 +166,12 @@ provided — the external Secret owner is then responsible for the keys.
 {{- else -}}
 {{- $np = int $np -}}
 {{- if or (lt $np 30000) (gt $np 32767) -}}
-{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%d must be between 30000 and 32767" $key $np)) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%v]=%d must be between 30000 and 32767" $key $np)) -}}
 {{- else if has $np $seenNodePorts -}}
 {{- $problems = concat $problems (list (printf "service.nodePorts contains duplicate nodePort %d" $np)) -}}
 {{- else -}}
 {{- $seenNodePorts = append $seenNodePorts $np -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
