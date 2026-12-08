@@ -158,7 +158,7 @@ provided — the external Secret owner is then responsible for the keys.
 {{- $seenNodePorts := list -}}
 {{- range $key, $np := .Values.service.nodePorts -}}
 {{- if not (or (kindIs "int64" $np) (and (kindIs "float64" $np) (eq $np (float64 (int $np))))) -}}
-{{- $problems = concat $problems (list (printf "service.nodePorts[%s]=%v must be an integer node port number" $key $np)) -}}
+{{- $problems = concat $problems (list (printf "service.nodePorts[%v]=%v must be an integer node port number" $key $np)) -}}
 {{- else -}}
 {{- $np = int $np -}}
 {{- if or (lt $np 30000) (gt $np 32767) -}}
