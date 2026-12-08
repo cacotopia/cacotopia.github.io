@@ -496,6 +496,9 @@ provided — the external Secret owner is then responsible for the keys.
 {{- if and .Values.box.enabled (not .Values.box.hostPath.boxRoot) -}}
 {{- $problems = concat $problems (list "box.hostPath.boxRoot must be a non-empty absolute path when box.enabled=true") -}}
 {{- end -}}
+{{- if and .Values.box.enabled (not .Values.box.hostPath.dockerSocket) -}}
+{{- $problems = concat $problems (list "box.hostPath.dockerSocket must be a non-empty socket path when box.enabled=true") -}}
+{{- end -}}
 {{- if $problems -}}
 {{- fail (printf "langbot chart value validation failed:\n  - %s" (join "\n  - " $problems)) -}}
 {{- end -}}
@@ -1595,7 +1598,10 @@ for the other vector backends:
 helm upgrade langbot . --set image.tag=v4.12.0-milvus
 ```
 
-The plugin runtime and Box continue using the default image.
+A suffix tag applies to all three workloads (Core, plugin runtime and
+Box), because the chart uses one shared image reference and upstream
+publishes the suffixed images from the same Dockerfile with the extra
+backend dependencies added.
 
 ## Ingress
 

@@ -117,8 +117,7 @@ core:
   nodeSelector: {}
   tolerations: []
   affinity: {}
-  podSecurityContext: {}
-  securityContext: {}
+  securityContext: {}       # container-level only
 
 pluginRuntime:
   replicaCount: 1
@@ -127,10 +126,11 @@ pluginRuntime:
   nodeSelector: {}
   tolerations: []
   affinity: {}
-  podSecurityContext: {}
-  securityContext: {}
+  securityContext: {}       # container-level only
 
-podSecurityContext: {}      # intentionally empty default: docker.sock + hostPath workload
+# Applied to all three pods. Intentionally empty default: docker.sock +
+# hostPath workload; no per-component podSecurityContext keys exist.
+podSecurityContext: {}
 
 service:
   type: ClusterIP           # ClusterIP | NodePort | LoadBalancer
@@ -332,6 +332,7 @@ full list of problems when:
 2. `ingress.enabled=true` with empty `ingress.hosts`.
 3. `core.replicaCount > 1` (single-Core/SQLite/RWO constraint).
 4. Box enabled and `box.hostPath.boxRoot` is empty.
+5. Box enabled and `box.hostPath.dockerSocket` is empty.
 
 With `existingSecret` set, token checks are skipped (the external owner
 is responsible), matching omnara's precedent.
