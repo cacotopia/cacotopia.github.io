@@ -446,9 +446,16 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/* PVC claim name. Call with dict:
      (dict "root" . "key" "data" "suffix" "data")
-     Existing claim wins; otherwise <fullname>-<suffix>. */}}
+     Existing claim wins; otherwise <fullname>-<suffix>.
+     Nested `with` guards keep this nil-safe when a user nulls an entire
+     persistence block (e.g. --set persistence.data=null). */}}
 {{- define "langbot.claimName" -}}
-{{- $existing := index .root.Values.persistence .key "existingClaim" -}}
+{{- $existing := "" -}}
+{{- with .root.Values.persistence -}}
+{{- with index . $.key -}}
+{{- $existing = .existingClaim -}}
+{{- end -}}
+{{- end -}}
 {{- default (printf "%s-%s" (include "langbot.fullname" .root) .suffix) $existing -}}
 {{- end -}}
 
