@@ -946,6 +946,30 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/lam-1.0.0.tgz
     version: 1.0.0
+  langbot:
+  - apiVersion: v2
+    appVersion: v4.12.0
+    created: "2026-12-09T14:39:40.525670262Z"
+    description: LangBot AI chatbot and agent platform on Kubernetes
+    digest: 63a63a6df4788c2eb6a013807bef3821665757940f3288e4748731c5fb02f81b
+    home: https://langbot.app
+    icon: https://langbot.app/docs/langbot-logo.png
+    keywords:
+    - langbot
+    - ai-agent
+    - chatbot
+    - self-hosted
+    kubeVersion: '>=1.27-0'
+    maintainers:
+    - name: cacotopia
+      url: https://github.com/cacotopia
+    name: langbot
+    sources:
+    - https://github.com/langbot-app/LangBot
+    type: application
+    urls:
+    - https://cacotopia.github.io/charts/langbot-0.1.0.tgz
+    version: 0.1.0
   mdb:
   - apiVersion: v1
     appVersion: 1.0.0
@@ -2388,4 +2412,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-06T11:27:07.566649105Z"
+generated: "2026-12-09T14:39:40.524682805Z"
