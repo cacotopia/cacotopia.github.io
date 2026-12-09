@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "langbot.fullname" . }}
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+spec:
+  replicas: {{ .Values.core.replicaCount }}
+  # Recreate avoids two Core pods fighting over the single plugin-runtime
+  # control connection during a rolling update.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "langbot.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: core
+  template:
+    metadata:
+      labels:
+        {{- include "langbot.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: core
+    spec:
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: langbot
+          image: {{ include "langbot.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "langbot.configName" . }}
+            - secretRef:
+                name: {{ include "langbot.secretName" . }}
+          env:
+            - name: SKILLS__ROOT
+              value: {{ .Values.config.skillsRoot | quote }}
+            - name: BOX__DOCKER__CPU_LIMIT_ENABLED
+              value: {{ .Values.config.boxDockerCpuLimitEnabled | quote }}
+            {{- with .Values.core.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: web
+              containerPort: 5300
+              protocol: TCP
+            # The app binds the full 2280-2290 webhook range; only the range
+            # start is declared here, the Service exposes every port.
+            - name: webhook-start
+              containerPort: 2280
+              protocol: TCP
+          # Legacy content import finishes before the HTTP port opens; the
+          # upstream manifest allows ~30 minutes (10s * 180 failures).
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: web
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 180
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: web
+            initialDelaySeconds: 30
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: plugins
+              mountPath: /app/plugins
+          {{- with .Values.core.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.core.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "langbot.claimName" (dict "root" . "key" "data" "suffix" "data") }}
+        - name: plugins
+          persistentVolumeClaim:
+            claimName: {{ include "langbot.claimName" (dict "root" . "key" "plugins" "suffix" "plugins") }}
+      {{- with .Values.core.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

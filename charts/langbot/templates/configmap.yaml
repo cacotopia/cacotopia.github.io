@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "langbot.configName" . }}
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+data:
+  TZ: {{ .Values.config.timezone | quote }}
+  PLUGIN__RUNTIME_WS_URL: {{ printf "ws://%s-plugin-runtime:5400/control/ws" (include "langbot.fullname" .) | quote }}
+  SYSTEM__BLOCKING_EXECUTOR__MAX_WORKERS: {{ .Values.config.blockingExecutor.maxWorkers | quote }}
+  SYSTEM__BLOCKING_EXECUTOR__MAX_PENDING: {{ .Values.config.blockingExecutor.maxPending | quote }}
+  SYSTEM__BLOCKING_EXECUTOR__MAX_INFLIGHT_PER_SCOPE: {{ .Values.config.blockingExecutor.maxInflightPerScope | quote }}
+  LANGBOT_BLOCKING_EXECUTOR_MAX_WORKERS: {{ .Values.config.blockingExecutor.maxWorkers | quote }}
+  LANGBOT_BLOCKING_EXECUTOR_MAX_PENDING: {{ .Values.config.blockingExecutor.maxPending | quote }}
+  LANGBOT_BLOCKING_EXECUTOR_MAX_INFLIGHT_PER_SCOPE: {{ .Values.config.blockingExecutor.maxInflightPerScope | quote }}
+  {{- if .Values.box.enabled }}
+  BOX__RUNTIME__ENDPOINT: {{ printf "ws://%s-box:5410" (include "langbot.fullname" .) | quote }}
+  {{- else }}
+  BOX__ENABLED: "false"
+  {{- end }}

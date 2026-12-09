@@ -1,0 +1,16 @@
+# CI test values: satisfy required-token validation and exercise optional
+# branches (Ingress, NodePort). Pipeline use only, not a production config.
+secrets:
+  pluginRuntimeControlToken: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  boxControlToken: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+
+ingress:
+  enabled: true
+  hosts:
+    - langbot.example.com
+
+service:
+  type: NodePort
+  nodePorts:
+    "5300": 30300
+    "2280": 30280

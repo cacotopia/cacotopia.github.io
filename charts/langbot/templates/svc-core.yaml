@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "langbot.fullname" . }}
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "langbot.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: core
+  ports:
+    - name: web
+      port: 5300
+      targetPort: web
+      protocol: TCP
+      {{- if include "langbot.isNodePort" . }}
+      {{- with (get (.Values.service.nodePorts | default dict) "5300") }}
+      nodePort: {{ . }}
+      {{- end }}
+      {{- end }}
+    # Numeric targetPort: only 2280 is a named container port, the rest of
+    # the range is bound by the app but not individually declared.
+    {{- range $port := .Values.service.webhookPorts }}
+    - name: webhook-{{ $port }}
+      port: {{ $port }}
+      targetPort: {{ $port }}
+      protocol: TCP
+      {{- if include "langbot.isNodePort" $ }}
+      {{- with (get ($.Values.service.nodePorts | default dict) (toString $port)) }}
+      nodePort: {{ . }}
+      {{- end }}
+      {{- end }}
+    {{- end }}

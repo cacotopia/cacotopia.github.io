@@ -1,0 +1,71 @@
+{{- if not .Values.persistence.data.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "langbot.fullname" . }}-data
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.data.accessMode }}
+  {{- with .Values.persistence.data.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.data.size }}
+{{- end }}
+{{- if not .Values.persistence.plugins.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "langbot.fullname" . }}-plugins
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.plugins.accessMode }}
+  {{- with .Values.persistence.plugins.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.plugins.size }}
+{{- end }}
+{{- if not .Values.persistence.pluginRuntimeData.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "langbot.fullname" . }}-plugin-runtime-data
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.pluginRuntimeData.accessMode }}
+  {{- with .Values.persistence.pluginRuntimeData.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.pluginRuntimeData.size }}
+{{- end }}
+{{- if not .Values.persistence.pluginRuntimeState.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "langbot.fullname" . }}-plugin-runtime-state
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.pluginRuntimeState.accessMode }}
+  {{- with .Values.persistence.pluginRuntimeState.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.pluginRuntimeState.size }}
+{{- end }}

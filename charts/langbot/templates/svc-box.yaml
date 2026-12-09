@@ -1,0 +1,19 @@
+{{- if .Values.box.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "langbot.fullname" . }}-box
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: box
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "langbot.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: box
+  ports:
+    - name: box-rpc
+      port: 5410
+      targetPort: box-rpc
+      protocol: TCP
+{{- end }}

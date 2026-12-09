@@ -1,0 +1,31 @@
+LangBot release {{ .Release.Name }} deployed in namespace {{ .Release.Namespace }}.
+
+Web UI:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "langbot.fullname" . }} 5300:5300
+  # then open http://localhost:5300
+
+Components:
+  - Core (langbot):  5300 WebUI/webhooks{{- if .Values.service.webhookPorts }}, {{ .Values.service.webhookPorts | join ", " }} platform webhooks{{- end }}
+  - Plugin runtime:  5400 control WebSocket
+{{- if .Values.box.enabled }}
+  - Box sandbox:     5410 RPC, hostPath {{ .Values.box.hostPath.boxRoot }} + {{ .Values.box.hostPath.dockerSocket }}
+
+SECURITY: the Box runtime mounts the node Docker socket and effectively has
+root on the node. Schedule it on a trusted/dedicated node pool via
+box.nodeSelector and box.tolerations. Set box.enabled=false to remove the
+socket/hostPath mounts and disable sandbox execution; for the e2b cloud
+backend see the chart README.
+{{- else }}
+  - Box sandbox:     disabled; Core runs with BOX__ENABLED=false
+{{- end }}
+
+Control-plane tokens live in Secret {{ include "langbot.secretName" . }}.
+{{- if not .Values.secrets.existingSecret }}
+Rotate by editing secrets.* in values and running helm upgrade, or manage
+the Secret out-of-band and set secrets.existingSecret.
+{{- end }}
+{{- if .Values.ingress.enabled }}
+
+Ingress hosts: {{ .Values.ingress.hosts | join ", " }}
+Point DNS at your ingress controller; configure TLS via ingress.tls.
+{{- end }}

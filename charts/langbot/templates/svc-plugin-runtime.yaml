@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "langbot.fullname" . }}-plugin-runtime
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-runtime
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "langbot.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-runtime
+  ports:
+    - name: runtime
+      port: 5400
+      targetPort: runtime
+      protocol: TCP

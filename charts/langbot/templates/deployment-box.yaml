@@ -1,0 +1,105 @@
+{{- if .Values.box.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "langbot.fullname" . }}-box
+  labels:
+    {{- include "langbot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: box
+spec:
+  replicas: 1
+  # Recreate: hostPath singleton — two Box pods would share-write the node
+  # boxRoot directory and dockerd state; there is no PVC to detach.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "langbot.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: box
+  template:
+    metadata:
+      labels:
+        {{- include "langbot.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: box
+    spec:
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: langbot-box
+          image: {{ include "langbot.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uv", "run", "--no-sync", "-m", "langbot_plugin.cli.__init__", "box"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "langbot.configName" . }}
+            - secretRef:
+                name: {{ include "langbot.secretName" . }}
+          env:
+            # Box owns its workspaces under <boxRoot>/runtime; boxRoot is
+            # identical on the node, in this container, and in sandboxes.
+            - name: LANGBOT_BOX_DATA_DIR
+              value: {{ printf "%s/runtime" .Values.box.hostPath.boxRoot | quote }}
+            {{- with .Values.box.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: box-rpc
+              containerPort: 5410
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: box-rpc
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              # /readyz stays 503 until the configured backend and all
+              # strict managed-mode isolation guarantees are ready.
+              path: /readyz
+              port: box-rpc
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: box-root
+              # Same value as the node hostPath — do not parametrize
+              # independently, dockerd resolves it on the node filesystem.
+              mountPath: {{ .Values.box.hostPath.boxRoot }}
+            - name: docker-sock
+              mountPath: {{ .Values.box.hostPath.dockerSocket }}
+          {{- with .Values.box.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: box-root
+          hostPath:
+            path: {{ .Values.box.hostPath.boxRoot }}
+            type: DirectoryOrCreate
+        - name: docker-sock
+          hostPath:
+            path: {{ .Values.box.hostPath.dockerSocket }}
+            type: Socket
+      {{- with .Values.box.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.box.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.box.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
