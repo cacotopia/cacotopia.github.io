@@ -1,0 +1,162 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "codecast.fullname" . }}-convex
+  labels:
+    {{- include "codecast.compLabels" (list . "convex-backend") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: api
+      port: 3210
+      targetPort: 3210
+      protocol: TCP
+    - name: site
+      port: 3211
+      targetPort: 3211
+      protocol: TCP
+  selector:
+    {{- include "codecast.compSelector" (list . "convex-backend") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "codecast.fullname" . }}-convex
+  labels:
+    {{- include "codecast.compLabels" (list . "convex-backend") | nindent 4 }}
+spec:
+  serviceName: {{ include "codecast.fullname" . }}-convex
+  replicas: {{ .Values.convex.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "codecast.compSelector" (list . "convex-backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "codecast.compSelector" (list . "convex-backend") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "codecast.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.convex.backend.setNofile.enabled }}
+      # 官方设 nofile 524288；K8s 无原生 ulimit，用特权 initContainer 抬高（需集群允许 privileged）
+      initContainers:
+        - name: raise-nofile
+          image: busybox:1.36
+          command: ["sh", "-c", "ulimit -n {{ .Values.convex.backend.setNofile.value }}"]
+          securityContext:
+            privileged: true
+      {{- end }}
+      containers:
+        - name: convex-backend
+          image: {{ include "codecast.image" (list . .Values.convex.backend.image) }}
+          imagePullPolicy: {{ .Values.convex.backend.image.pullPolicy }}
+          ports:
+            - name: api
+              containerPort: 3210
+            - name: site
+              containerPort: 3211
+          env:
+            # ---- 身份 ----
+            - name: CONVEX_CLOUD_ORIGIN
+              value: "{{ .Values.domain.scheme }}://{{ .Values.domain.convex }}"
+            - name: CONVEX_SITE_ORIGIN
+              value: "{{ .Values.domain.scheme }}://{{ .Values.domain.convex }}"
+            - name: NEXT_PUBLIC_CONVEX_URL
+              value: "{{ .Values.domain.scheme }}://{{ .Values.domain.convex }}"
+            - name: SITE_URL
+              value: "{{ .Values.domain.scheme }}://{{ .Values.domain.web }}"
+            - name: INSTANCE_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codecast.secretName" . }}
+                  key: INSTANCE_NAME
+            - name: INSTANCE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codecast.secretName" . }}
+                  key: INSTANCE_SECRET
+            # ---- Postgres：URL 不带库名（Convex 自动追加 instance name），且必须 sslmode=disable ----
+            - name: POSTGRES_URL
+              value: "postgresql://{{ .Values.postgres.auth.username }}:$(POSTGRES_PASSWORD)@{{ include "codecast.postgresHost" . }}:5432?sslmode={{ .Values.postgres.sslMode }}"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.postgres.auth.existingSecret }}
+                  name: {{ .Values.postgres.auth.existingSecret }}
+                  key: {{ .Values.postgres.auth.passwordKey }}
+                  {{- else }}
+                  name: {{ include "codecast.secretName" . }}
+                  key: POSTGRES_PASSWORD
+                  {{- end }}
+            {{- if .Values.postgres.doNotRequireSSL }}
+            - name: DO_NOT_REQUIRE_SSL
+              value: "true"
+            {{- end }}
+            # ---- 事务/查询调优（官方生产值） ----
+            - name: TRANSACTION_MAX_READ_SIZE_ROWS
+              value: {{ .Values.convex.backend.transactionMaxReadSizeRows | quote }}
+            - name: TRANSACTION_MAX_READ_SIZE_BYTES
+              value: {{ .Values.convex.backend.transactionMaxReadSizeBytes | quote }}
+            - name: DATABASE_UDF_USER_TIMEOUT_SECONDS
+              value: {{ .Values.convex.backend.databaseUdfUserTimeoutSeconds | quote }}
+            - name: MAX_ARCHIVE_CACHE_SIZE_BYTES
+              value: {{ .Values.convex.backend.maxArchiveCacheSizeBytes | quote }}
+            - name: DOCUMENT_RETENTION_DELAY
+              value: {{ .Values.convex.backend.documentRetentionDelay | quote }}
+            - name: INDEX_RETENTION_DELAY
+              value: {{ .Values.convex.backend.indexRetentionDelay | quote }}
+            - name: APPLICATION_MAX_CONCURRENT_QUERIES
+              value: {{ .Values.convex.backend.concurrency.queries | quote }}
+            - name: APPLICATION_MAX_CONCURRENT_MUTATIONS
+              value: {{ .Values.convex.backend.concurrency.mutations | quote }}
+            - name: APPLICATION_MAX_CONCURRENT_V8_ACTIONS
+              value: {{ .Values.convex.backend.concurrency.v8Actions | quote }}
+            - name: APPLICATION_MAX_CONCURRENT_NODE_ACTIONS
+              value: {{ .Values.convex.backend.concurrency.nodeActions | quote }}
+            - name: RUST_LOG
+              value: {{ .Values.convex.backend.rustLog | quote }}
+          volumeMounts:
+            - name: data
+              mountPath: /convex/data
+          # 镜像是 minimal Ubuntu，只有 bash，无 curl/wget/python；用 TCP 探活（等价官方 /dev/tcp 检查）
+          startupProbe:
+            tcpSocket:
+              port: 3210
+            failureThreshold: {{ .Values.convex.backend.startupProbeFailureThreshold }}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 3210
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: 3210
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.convex.backend.resources | nindent 12 }}
+      {{- with .Values.convex.backend.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.convex.backend.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.convex.backend.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.convex.backend.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with (default .Values.global.storageClass .Values.convex.backend.persistence.storageClass) }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.convex.backend.persistence.size }}
+  {{- end }}

@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "codecast.fullname" . }}-proxy-caddyfile
+  labels:
+    {{- include "codecast.compLabels" (list . "proxy") | nindent 4 }}
+data:
+  Caddyfile: |
+    {
+      auto_https off
+    }
+    :80 {
+      # HTTP actions：只有这些路径是 Convex HTTP action，统一转发到 backend 3210 并加 /http 前缀
+      # 绝不要走 3211——那是 backend 内置 dev proxy，并发被限制为 4，会让 CLI/webhook/登录排队
+      @http_actions path /.well-known/* /cli/*
+      @http_actions path /api/auth/*
+      @http_actions path /api/github-app/*
+      @http_actions path /api/webhooks/*
+      @http_actions path /api/public/*
+      handle @http_actions {
+        rewrite * /http{uri}
+        reverse_proxy {$CONVEX_BACKEND_UPSTREAM}
+      }
+
+      {{- if .Values.proxy.immutableStorageCache }}
+      # 存储：不可变文件，覆盖后端 private 头，让 CDN/共享缓存可缓存一份
+      handle /api/storage/* {
+        reverse_proxy {$CONVEX_BACKEND_UPSTREAM} {
+          header_down Cache-Control "public, max-age=31536000, immutable"
+        }
+      }
+      {{- end }}
+
+      # 其余：查询、mutation、订阅、deploy API
+      handle {
+        reverse_proxy {$CONVEX_BACKEND_UPSTREAM}
+      }
+    }

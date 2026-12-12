@@ -1,0 +1,65 @@
+{{- if .Values.bootstrap.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "codecast.fullname" . }}-bootstrap-script
+  labels:
+    {{- include "codecast.compLabels" (list . "bootstrap") | nindent 4 }}
+data:
+  bootstrap.sh: |
+    #!/bin/sh
+    set -eu
+
+    echo "==> Codecast bootstrap starting"
+    cd /workspace
+
+    # Convex CLI 指向集群内后端：self-hosted 部署 / env set / function 推送都走这里
+    export CONVEX_SELF_HOSTED_URL="http://{{ include "codecast.convexServiceHost" . }}:{{ .Values.convex.backend.port }}"
+    export CONVEX_SELF_HOSTED_ADMIN_KEY="$CONVEX_SELF_HOSTED_ADMIN_KEY"
+
+    # ---------- 1. 生成 JWT keypair（缺私钥则所有登录失败）----------
+    {{- if .Values.bootstrap.generateJwtKeys }}
+    echo "==> Generating JWT keypair"
+    KEYS=$(mktemp -d)
+    KEYS="$KEYS" bun -e '
+      const { generateKeyPairSync } = require("node:crypto");
+      const { writeFileSync } = require("node:fs");
+      const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      writeFileSync(`${process.env.KEYS}/jwt_private_key.txt`,
+        privateKey.export({ type: "pkcs8", format: "pem" }).toString().trimEnd().replace(/\n/g, " "));
+      writeFileSync(`${process.env.KEYS}/jwks.json`, JSON.stringify({
+        keys: [{ use: "sig", ...publicKey.export({ format: "jwk" }) }]
+      }));
+    '
+    bunx convex env set JWT_PRIVATE_KEY --from-file "$KEYS/jwt_private_key.txt"
+    bunx convex env set JWKS --from-file "$KEYS/jwks.json"
+    rm -rf "$KEYS"
+    {{- end }}
+
+    # ---------- 2. 设置应用层环境变量（SITE_URL 等）----------
+    echo "==> Setting application env vars"
+    set_env() { [ -n "$2" ] && bunx convex env set "$1" "$2" || echo "skip $1 (empty)"; }
+    set_env SITE_URL "{{ .Values.domain.scheme }}://{{ .Values.domain.web }}"
+    {{- range $k, $v := .Values.bootstrap.appEnv }}
+    {{- if and $v (ne $k "SITE_URL") }}
+    set_env {{ $k }} {{ $v | quote }}
+    {{- end }}
+    {{- end }}
+
+    # ---------- 3. 推送 Convex functions（deploy.sh 防止旧树删除新函数）----------
+    {{- if .Values.bootstrap.deployFunctions }}
+    echo "==> Deploying convex functions"
+    cd /workspace/packages/convex
+    chmod +x ./deploy.sh
+    ./deploy.sh
+    cd /workspace
+    {{- end }}
+
+    # ---------- 4. 设置管理员 ----------
+    {{- if .Values.bootstrap.adminEmail }}
+    echo "==> Granting admin to {{ .Values.bootstrap.adminEmail }}"
+    bunx convex run migrations:setStaff '{"email": "{{ .Values.bootstrap.adminEmail }}", "staff": true}'
+    {{- end }}
+
+    echo "==> Bootstrap complete"
+{{- end }}

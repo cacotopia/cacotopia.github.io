@@ -1,0 +1,49 @@
+{{- if .Values.convex.dashboard.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "codecast.fullname" . }}-dashboard
+  labels:
+    {{- include "codecast.compLabels" (list . "convex-dashboard") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "codecast.compSelector" (list . "convex-dashboard") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "codecast.compSelector" (list . "convex-dashboard") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "codecast.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: dashboard
+          image: {{ include "codecast.image" (list . .Values.convex.dashboard.image) }}
+          imagePullPolicy: {{ .Values.convex.dashboard.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.convex.dashboard.port }}
+          env:
+            - name: CONVEX_URL
+              value: {{ printf "http://%s:%v" (include "codecast.convexServiceHost" .) .Values.convex.backend.port | quote }}
+          resources:
+            {{- toYaml .Values.convex.dashboard.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "codecast.fullname" . }}-dashboard
+  labels:
+    {{- include "codecast.compLabels" (list . "convex-dashboard") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.convex.dashboard.port }}
+      targetPort: http
+  selector:
+    {{- include "codecast.compSelector" (list . "convex-dashboard") | nindent 4 }}
+{{- end }}

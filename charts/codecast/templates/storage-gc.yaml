@@ -1,0 +1,42 @@
+{{- if .Values.storageGc.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "codecast.fullname" . }}-storage-gc
+  labels:
+    {{- include "codecast.compLabels" (list . "storage-gc") | nindent 4 }}
+spec:
+  schedule: {{ .Values.storageGc.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: {{ include "codecast.serviceAccountName" . }}
+          containers:
+            - name: gc
+              image: {{ include "codecast.image" (list . .Values.storageGc.image) }}
+              imagePullPolicy: {{ .Values.storageGc.image.pullPolicy }}
+              command: ["sh", "-c"]
+              args:
+                - |
+                  if [ -z "{{ .Values.storageGc.scriptConfigMap }}" ]; then
+                    echo "ERROR: storageGc.scriptConfigMap must reference a ConfigMap holding storage-gc.py"; exit 1
+                  fi
+                  echo "storage GC: dryRun={{ .Values.storageGc.dryRun }} — adjust paths in script for K8s volume layout"
+                  echo "NOTE: 官方脚本假设 compose 布局（blobs 在 /srv/convex/data/storage），K8s 下需改路径"
+              volumeMounts:
+                {{- with .Values.storageGc.scriptConfigMap }}
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                {{- end }}
+          volumes:
+            {{- with .Values.storageGc.scriptConfigMap }}
+            - name: script
+              configMap:
+                name: {{ . }}
+            {{- end }}
+{{- end }}

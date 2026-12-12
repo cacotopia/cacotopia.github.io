@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "codecast.fullname" . }}-web
+  labels:
+    {{- include "codecast.compLabels" (list . "web") | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      {{- include "codecast.compSelector" (list . "web") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "codecast.compSelector" (list . "web") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "codecast.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          image: {{ include "codecast.image" (list . .Values.web.image) }}
+          imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.web.port }}
+          env:
+            # Vite 的 VITE_* 默认在 build 时固化；若镜像构建时已注入可留空这些值
+            # 运行时注入需镜像内置 entrypoint 用 envsubst 替换（见 README）
+            {{- $convexUrl := default (printf "%s://%s" .Values.domain.scheme .Values.domain.convex) .Values.web.viteConvexUrl }}
+            - name: VITE_CONVEX_URL
+              value: {{ $convexUrl | quote }}
+            - name: PORT
+              value: {{ .Values.web.port | quote }}
+            {{- with .Values.web.viteSentryDsn }}
+            - name: VITE_SENTRY_DSN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.web.vitePosthogKey }}
+            - name: VITE_POSTHOG_KEY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.web.vitePosthogHost }}
+            - name: VITE_POSTHOG_HOST
+              value: {{ . | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "codecast.fullname" . }}-web
+  labels:
+    {{- include "codecast.compLabels" (list . "web") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.web.port }}
+      targetPort: http
+  selector:
+    {{- include "codecast.compSelector" (list . "web") | nindent 4 }}

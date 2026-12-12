@@ -1,0 +1,236 @@
+# =============================================================================
+# Codecast self-hosted Helm Chart — values
+# 依据官方 docs/SELF-HOSTING.md 与 infra/convex-host 生产配置整理
+# 组件：PostgreSQL → Convex Backend → Caddy Proxy → Web (+ Dashboard/Ingress/Init)
+# =============================================================================
+
+# ---------- 全局 ----------
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  # 私有镜像仓库前缀，例如 "registry.example.com/"。留空则用 docker.io / ghcr.io 原地址
+  imageRegistry: ""
+  imagePullSecrets: []
+  # 全局默认 StorageClass；留空用集群默认
+  storageClass: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# ---------- Secret ----------
+secret:
+  # true=由本 Chart 创建 Secret；若用外部 secret 管理（Vault/Sealed Secrets）设为 false
+  enabled: true
+  # 引用已存在的 Secret 名（enabled 时生效），密码/密钥 key 名见各组件 auth.passwordKey
+  existingSecret: ""
+
+# ---------- 域名与入口 ----------
+# convex 域名：后端统一入口（JWKS / OAuth 回调 / CLI / Webhook 都走这里）
+# web 域名：用户在浏览器访问的 Web 前台
+domain:
+  convex: convex.example.com
+  web: codecast.example.com
+  # 是否启用 https（Ingress 的 TLS 与后端 CONVEX_*_ORIGIN 会用到）
+  scheme: https
+
+# ---------- PostgreSQL ----------
+# 官方生产把 Postgres 作为独立 compose 项目；此 Chart 内置一个 StatefulSet
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+    digest: ""
+  auth:
+    username: postgres
+    # 数据库名留空：Convex 会自动追加 instance name（见官方 .env.example 注释）
+    database: ""
+    # 密码：直接写 password 或引用已有 Secret 的 passwordKey
+    password: "change-me-strong-password"
+    existingSecret: ""
+    passwordKey: password
+  persistence:
+    enabled: true
+    size: 100Gi
+    storageClass: ""
+    existingClaim: ""
+  # Convex 官方强调：URL 必须带 ?sslmode=disable，否则用 CA 当服务端证书握手失败并重启循环
+  # 该 URL 不带 database path，Convex 自动追加 instance name
+  sslMode: disable
+  doNotRequireSSL: true
+  resources: {}
+  # 例子： { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 4Gi } }
+
+# ---------- Convex Backend（核心有状态服务） ----------
+convex:
+  backend:
+    image:
+      repository: ghcr.io/get-convex/convex-backend
+      # 官方生产按 digest 锁定，避免 :latest 静默升级；升级即显式改这里
+      # tag 与 digest 二选一，digest 优先
+      tag: ""
+      digest: "sha256:69885bae73766f625404a5425b22702341e89b43002f1d700864f8364be0d1f8"
+      pullPolicy: IfNotPresent
+    replicas: 1
+    # 实例身份：新实例必须用 openssl rand -hex 32 生成自己的 INSTANCE_SECRET
+    # 迁移已有实例时，INSTANCE_SECRET 必须原样保留，否则所有凭据/token/admin key 失效
+    instanceName: codecast
+    instanceSecret: "REPLACE_WITH_OPENSSL_RAND_HEX_32"
+    # admin key：首次启动后由 ./generate_admin_key.sh 生成（见 bootstrap.job）
+    # 可留空，部署后用 kubectl 从 Secret 读取或写入
+    adminKey: ""
+
+    # ---- 事务与查询调优（官方生产值，NOT defaults；用默认会在运行时特定查询失败） ----
+    transactionMaxReadSizeRows: 128000        # 默认 32000
+    transactionMaxReadSizeBytes: 104857600    # 默认 16MB；此处 100MB
+    databaseUdfUserTimeoutSeconds: 3          # 默认 1s；用户 JS 时间上限
+    maxArchiveCacheSizeBytes: 17179869184     # 搜索段缓存 16GiB，需大于所有索引段总和
+    documentRetentionDelay: 432000            # 5 天，降低 MVCC 膨胀
+    indexRetentionDelay: 3600                 # 1 小时，避免索引墓碑堆积
+    concurrency:
+      queries: 64
+      mutations: 64
+      v8Actions: 64
+      nodeActions: 64
+    rustLog: "info,tantivy=error"
+
+    persistence:
+      enabled: true
+      size: 200Gi
+      storageClass: ""
+      existingClaim: ""
+    # 关键：不用 curl/wget/python，healthcheck 用 bash /dev/tcp；K8s 里用 tcpSocket 探活
+    port: 3210
+    sitePort: 3211
+    startupProbeFailureThreshold: 40   # ×5s = 200s 启动宽限期
+    # 官方生产 mem_limit 128g（96vCPU/768GB 机器）；这里给出保守可运行值，按节点调整
+    resources:
+      requests:
+        cpu: "2"
+        memory: 8Gi
+      limits:
+        memory: 32Gi
+    # 官方设 ulimit nofile 524288（websocket/keepalive/pg 连接各占一个 fd）
+    # K8s 无原生 ulimit 字段：用特权 initContainer 执行 prlimit（若集群允许），见模板开关
+    setNofile:
+      enabled: false
+      value: 524288
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+  # ---- Convex Dashboard（可选，仅内网 port-forward 管理用） ----
+  dashboard:
+    enabled: true
+    image:
+      repository: ghcr.io/get-convex/convex-dashboard
+      # 官方注明：2026-03 之后构建的 dashboard 启动报 @radix-ui/react-icons 缺失；
+      # 该 tag 是最后验证可用的版本
+      tag: "46bcfa00ef626afe31cc2701636bba31fe0be5bd"
+      digest: ""
+      pullPolicy: IfNotPresent
+    port: 6791
+    resources: {}
+
+# ---------- Caddy 反向代理（统一入口：HTTP actions / storage / 其余 → backend:3210） ----------
+proxy:
+  image:
+    repository: caddy
+    tag: "2-alpine"
+    pullPolicy: IfNotPresent
+    digest: ""
+  replicas: 1
+  port: 80
+  # 生产自托管用 Cloudflare DNS challenge 签证书；K8s 建议 TLS 在 Ingress 终结，
+  # Caddy 内部纯 HTTP（auto_https off），故使用官方 infra/convex-proxy 的路由配置
+  resources: {}
+  # storage 不可变缓存头：前面有 CDN 时保留；纯私网可关掉（删除 header_down 那段）
+  immutableStorageCache: true
+
+# ---------- Web Dashboard（Vite + React SPA + Hono server） ----------
+web:
+  image:
+    repository: your-registry/codecast-web   # 需自行构建，见 README「构建 Web 镜像」
+    tag: "latest"
+    pullPolicy: IfNotPresent
+    digest: ""
+  replicas: 1
+  port: 3000
+  # Vite 的 VITE_* 在 build 时固化；若镜像已构建进正确 URL 可留空
+  # 若需运行时注入，镜像须内置 entrypoint 用 envsubst 替换（README 给出做法）
+  viteConvexUrl: ""
+  viteSentryDsn: ""
+  vitePosthogKey: ""
+  vitePosthogHost: ""
+  resources: {}
+
+# ---------- Ingress（对外暴露 convex 域名 + web 域名） ----------
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  tls:
+    enabled: true
+    # 留空时由 cert-manager 用下面 annotation 自动签发；否则填已有 Secret 名
+    secretName: ""
+    certManagerIssuer: ""
+  # 额外 hosts 可用 extraHosts 追加
+
+# ---------- 初始化 Job（等价于官方 Step 1c/1f/1g/1h） ----------
+bootstrap:
+  enabled: true
+  image:
+    repository: oven/bun
+    tag: "1.4.4-alpine"
+    pullPolicy: IfNotPresent
+    digest: ""
+  # convex CLI 需要 repo 里的 functions 源码；Job 从该 ref 拉取
+  repoUrl: "https://github.com/codecast-sh/codecast.git"
+  repoRef: "main"
+  # 应用层环境变量通过 `npx convex env set` 写入 Convex 部署（不是 pod 环境变量）
+  appEnv:
+    SITE_URL: ""              # 留空自动取 scheme://domain.web
+    RESEND_API_KEY: ""
+    AUTH_GITHUB_ID: ""
+    AUTH_GITHUB_SECRET: ""
+    AUTH_APPLE_ID: ""
+    AUTH_APPLE_SECRET: ""
+    ANTHROPIC_API_KEY: ""
+    OPENAI_API_KEY: ""
+    ANTHROPIC_BASE_URL: ""
+    OPENAI_BASE_URL: ""
+    CODECAST_CHEAP_MODEL: ""
+    CODECAST_STRONG_MODEL: ""
+    GITHUB_APP_ID: ""
+    GITHUB_APP_PRIVATE_KEY: ""
+    GITHUB_APP_WEBHOOK_SECRET: ""
+    GITHUB_APP_SLUG: ""
+    GITHUB_APP_CLIENT_ID: ""
+    GITHUB_APP_CLIENT_SECRET: ""
+    GITHUB_WEBHOOK_SECRET: ""
+    R2_REGION: ""
+  # 自动生成 RSA 2048 JWT keypair 并 set JWT_PRIVATE_KEY / JWKS（缺私钥则所有登录失败）
+  generateJwtKeys: true
+  # 是否推送 convex functions（deploy.sh 会校验 origin/main，防止旧树删除新函数）
+  deployFunctions: true
+  # 设管理员：npx convex run migrations:setStaff
+  adminEmail: ""
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 600
+
+# ---------- 存储 GC CronJob（可选，官方 storage-gc.py） ----------
+# 自托管后端永不删除磁盘上的 blob；官方实例到 2026-11 累积 459GB
+storageGc:
+  enabled: false
+  schedule: "0 3 * * *"
+  image:
+    repository: python
+    tag: "3.12-alpine"
+    pullPolicy: IfNotPresent
+  # 把官方 infra/convex-host/storage-gc.py 放进 ConfigMap 后填其名字
+  scriptConfigMap: ""
+  dryRun: true             # true=只列出；--quarantine / --delete 才移动或删除

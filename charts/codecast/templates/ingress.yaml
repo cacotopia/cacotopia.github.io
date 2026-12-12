@@ -1,0 +1,49 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "codecast.fullname" . }}-ingress
+  labels:
+    {{- include "codecast.labels" . | nindent 4 }}
+  annotations:
+    {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.certManagerIssuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.certManagerIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.domain.convex | quote }}
+        - {{ .Values.domain.web | quote }}
+      secretName: {{ default (printf "%s-tls" (include "codecast.fullname" .)) .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    # convex 域名 → Caddy 代理：JWKS、OAuth 回调、CLI、Webhook、查询/订阅全走这里
+    - host: {{ .Values.domain.convex | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "codecast.fullname" . }}-proxy
+                port:
+                  number: {{ .Values.proxy.port }}
+    # web 域名 → Web 前台（Hono server 提供 SPA + SSR meta）
+    - host: {{ .Values.domain.web | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "codecast.fullname" . }}-web
+                port:
+                  number: {{ .Values.web.port }}
+{{- end }}

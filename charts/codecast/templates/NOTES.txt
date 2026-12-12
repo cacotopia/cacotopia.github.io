@@ -1,0 +1,29 @@
+Codecast self-hosted 已部署到命名空间 {{ .Release.Namespace }}。
+
+访问地址：
+  Web 前台      {{ .Values.domain.scheme }}://{{ .Values.domain.web }}
+  Convex 后端   {{ .Values.domain.scheme }}://{{ .Values.domain.convex }}
+
+{{- if .Values.convex.dashboard.enabled }}
+Convex Dashboard（内网，用 port-forward）：
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "codecast.fullname" . }}-dashboard {{ .Values.convex.dashboard.port }}:{{ .Values.convex.dashboard.port }}
+  然后访问 http://localhost:{{ .Values.convex.dashboard.port }}
+{{- end }}
+
+⚠ 首次部署必读（初始化顺序）：
+  1. 后端首次起来后，获取 admin key：
+       kubectl -n {{ .Release.Namespace }} logs job/{{ include "codecast.fullname" . }}-admin-key
+     把输出的 key 回填到 values.convex.backend.adminKey，然后：
+       helm upgrade {{ .Release.Name }} ./codecast-helm -n {{ .Release.Namespace }} -f values.yaml
+  2. bootstrap Job（post-install hook）会用 admin key 生成 JWT keypair、
+     设置 SITE_URL 等环境变量、推送 Convex functions、授予管理员。
+     查看进度：kubectl -n {{ .Release.Namespace }} logs job/{{ include "codecast.fullname" . }}-bootstrap
+  3. 客户端（cast CLI / 桌面 / iOS）指向你的实例：
+       cast config convex_url {{ .Values.domain.scheme }}://{{ .Values.domain.convex }}
+       cast config web_url {{ .Values.domain.scheme }}://{{ .Values.domain.web }}
+       cast auth
+
+⚠ 关键提醒：
+  - INSTANCE_SECRET 一旦用于生产就不可更改，否则所有凭据/admin key 失效。
+  - Web 镜像需在构建时注入 VITE_CONVEX_URL={{ .Values.domain.scheme }}://{{ .Values.domain.convex }}。
+  - 后端磁盘 blob 永不自动释放，请按需启用 storageGc（官方实例一年累积约 459GB）。

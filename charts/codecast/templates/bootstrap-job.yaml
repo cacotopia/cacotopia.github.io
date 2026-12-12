@@ -1,0 +1,110 @@
+{{- if .Values.bootstrap.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "codecast.fullname" . }}-bootstrap
+  labels:
+    {{- include "codecast.compLabels" (list . "bootstrap") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ .Values.bootstrap.backoffLimit }}
+  {{- with .Values.bootstrap.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "codecast.compSelector" (list . "bootstrap") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-bootstrap.yaml") . | sha256sum }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "codecast.serviceAccountName" . }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # 拉取源码：deploy.sh 需要完整 repo 且会校验落后 origin/main 的树
+        - name: clone-repo
+          image: alpine/git:2.45.1
+          command:
+            - sh
+            - -c
+            - |
+              git clone --depth 1 --branch {{ .Values.bootstrap.repoRef }} \
+                {{ .Values.bootstrap.repoUrl }} /workspace
+              echo "cloned {{ .Values.bootstrap.repoRef }}"
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: bootstrap
+          image: {{ include "codecast.image" (list . .Values.bootstrap.image) }}
+          imagePullPolicy: {{ .Values.bootstrap.image.pullPolicy }}
+          workingDir: /workspace
+          command: ["sh", "/scripts/bootstrap.sh"]
+          env:
+            - name: CONVEX_SELF_HOSTED_ADMIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codecast.secretName" . }}
+                  key: CONVEX_SELF_HOSTED_ADMIN_KEY
+                  optional: true
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: workspace
+          emptyDir: {}
+        - name: script
+          configMap:
+            name: {{ include "codecast.fullname" . }}-bootstrap-script
+            defaultMode: 0755
+{{- end }}
+---
+{{- if .Values.bootstrap.enabled }}
+# 管理员密钥生成辅助 Job：等价官方 `docker compose exec backend ./generate_admin_key.sh`
+# 手动执行：kubectl create job --from=cronjob/xxx 不适用；直接 apply 后查看日志：
+#   kubectl logs job/<release>-codecast-admin-key
+# 生成的 key 回填 values.convex.backend.adminKey（或 Secret），再跑 bootstrap
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "codecast.fullname" . }}-admin-key
+  labels:
+    {{- include "codecast.compLabels" (list . "admin-key") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- include "codecast.compSelector" (list . "admin-key") | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: gen-key
+          image: {{ include "codecast.image" (list . .Values.convex.backend.image) }}
+          imagePullPolicy: {{ .Values.convex.backend.image.pullPolicy }}
+          command: ["bash", "-c", "cd /convex && ./generate_admin_key.sh 2>/dev/null || ./generate_admin_key.sh"]
+          env:
+            - name: INSTANCE_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codecast.secretName" . }}
+                  key: INSTANCE_NAME
+            - name: INSTANCE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "codecast.secretName" . }}
+                  key: INSTANCE_SECRET
+{{- end }}

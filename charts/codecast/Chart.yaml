@@ -1,0 +1,18 @@
+apiVersion: v2
+name: codecast
+description: Self-hosted Codecast — Convex backend + Postgres + Caddy proxy + Web dashboard on Kubernetes
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://codecast.sh
+sources:
+  - https://github.com/codecast-sh/codecast
+keywords:
+  - codecast
+  - convex
+  - agents
+  - self-hosted
+annotations:
+  artifacthub.io/changes: |
+    - kind: added
+      description: Initial community Helm chart for self-hosted Codecast
