@@ -1,0 +1,26 @@
+new-api release {{ .Release.Name }} deployed in namespace {{ .Release.Namespace }}.
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "new-api.fullname" . }} 3000:3000
+  # Then open http://localhost:3000 and finish the one-time admin initialization.
+
+{{- if .Values.ingress.enabled }}
+Public entry point:
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}{{- with first .paths }}{{ .path }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if not .Values.database.host }}
+Storage mode: SQLite on the (ephemeral unless dataVolume.enabled) /data volume — single replica only.
+{{- else }}
+Database: {{ .Values.database.type }} at {{ .Values.database.host }}:{{ .Values.database.port }}/{{ .Values.database.name }}
+{{- end }}
+{{- if not .Values.redis.host }}
+Redis: disabled (upstream supports this; rate limits are kept in pod memory).
+{{- end }}
+{{- if gt (int .Values.replicaCount) 1 }}
+Multi-replica: verify SESSION_SECRET is shared and every pod reaches the same database.
+{{- end }}
+{{- if .Values.auth.existingSecret }}
+Credentials: using existing Secret {{ .Values.auth.existingSecret }}; make sure it contains the keys for every enabled feature.
+{{- end }}

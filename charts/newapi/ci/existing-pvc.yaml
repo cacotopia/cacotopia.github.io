@@ -1,0 +1,14 @@
+# Pre-created PVCs must render persistentVolumeClaim volumes,
+# not empty volume entries and no volumeClaimTemplates.
+database:
+  type: ""
+  host: ""
+redis:
+  host: ""
+dataVolume:
+  enabled: true
+  existingPvc: "my-existing-data-pvc"
+logsVolume:
+  enabled: true
+  type: pvc
+  existingPvc: "my-existing-logs-pvc"

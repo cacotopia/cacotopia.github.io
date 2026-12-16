@@ -1,0 +1,44 @@
+# MySQL, HPA, Ingress, NetworkPolicy, hostPath logs and all optional toggles
+database:
+  type: mysql
+  host: mysql.database.svc.cluster.local
+  port: 3306
+  name: new-api
+  username: newapi
+  logDsn: "newapi:logpass@tcp(mysql.database.svc.cluster.local:3306)/newapi_logs"
+redis:
+  host: redis.database.svc.cluster.local
+auth:
+  databasePassword: "db-password"
+  sessionSecret: "aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff6666777788889999"
+  cryptoSecret: "bbbb2222cccc3333dddd4444eeee5555ffff6666777788889999aaaa1111"
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 75
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: ingress-nginx
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: newapi.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: newapi-tls
+      hosts:
+        - newapi.example.com
+logsVolume:
+  enabled: true
+  type: hostPath
+  hostPath:
+    path: /var/log/new-api
+    type: DirectoryOrCreate
+service:
+  type: NodePort
+  nodePort: 30300

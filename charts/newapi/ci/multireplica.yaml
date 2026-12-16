@@ -1,0 +1,25 @@
+# Multi-replica cluster: shared database, shared Redis, shared secrets
+replicaCount: 3
+database:
+  type: postgresql
+  host: pg-rw.database.svc.cluster.local
+  port: 5432
+  name: new-api
+  username: newapi
+redis:
+  host: redis.database.svc.cluster.local
+auth:
+  databasePassword: "db-password"
+  redisPassword: "redis-password"
+  sessionSecret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  cryptoSecret: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+nodeType: "slave"
+frontendBaseUrl: "https://newapi.example.com"
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+extraEnv:
+  - name: SYNC_FREQUENCY
+    value: "60"
+  - name: TRUSTED_PROXIES
+    value: "10.0.0.0/8,172.16.0.0/12"

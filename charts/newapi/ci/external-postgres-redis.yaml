@@ -1,0 +1,16 @@
+# External PostgreSQL + Redis, chart-managed Secret
+replicaCount: 1
+database:
+  type: postgresql
+  host: postgres.database.svc.cluster.local
+  port: 5432
+  name: new-api
+  username: newapi
+redis:
+  host: redis.database.svc.cluster.local
+  port: 6379
+  db: 1
+  poolSize: "20"
+auth:
+  databasePassword: "S3cr3t#Pass/with:special@chars"
+  redisPassword: "another#password"

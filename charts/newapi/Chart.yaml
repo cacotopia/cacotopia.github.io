@@ -1,0 +1,25 @@
+apiVersion: v2
+name: new-api
+description: A Helm chart for deploying new-api on Kubernetes
+type: application
+# 0.4.0: hardening rewrite — secret-based credentials, render-time
+# validation, fixed PVC volume branches, NetworkPolicy/HPA, non-root default.
+# Values are not backward compatible with the 0.3.x line.
+version: 0.4.0
+appVersion: "v1.0.0-rc.45"
+# policy/v1 PodDisruptionBudget (1.21) and autoscaling/v2 HPA (1.23)
+kubeVersion: ">=1.23.0-0"
+icon: https://raw.githubusercontent.com/QuantumNous/new-api/refs/heads/main/web/public/logo.png
+keywords:
+  - ai
+  - llm
+  - model-gateway
+  - model-hub
+  - api-gateway
+  - openai
+home: https://github.com/QuantumNous/new-api
+sources:
+  - https://github.com/QuantumNous/new-api
+maintainers:
+  - name: cacotopia
+    url: https://github.com/cacotopia

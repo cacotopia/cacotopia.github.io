@@ -1,0 +1,7 @@
+# Explicit single-replica SQLite deployment without Redis.
+# Mirrors the upstream "simplified" compose configuration.
+database:
+  type: ""
+  host: ""
+redis:
+  host: ""

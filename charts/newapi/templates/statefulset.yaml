@@ -1,0 +1,261 @@
+{{- $minReplicas := .Values.replicaCount -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $minReplicas = .Values.autoscaling.minReplicas -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "new-api.fullname" . }}
+  labels:
+    {{- include "new-api.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "new-api.fullname" . }}
+  # Parallel starts/rollouts; pods are interchangeable behind the Service
+  podManagementPolicy: Parallel
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount | default 1 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "new-api.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "new-api.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "new-api.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.gracefulShutdown.enabled }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ include "new-api.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.logsVolume.enabled }}
+          args: ["--log-dir", "/app/logs"]
+          {{- else }}
+          # Upstream default is ./logs (=/data/logs); force stdout-only logging
+          args: ["--log-dir", ""]
+          {{- end }}
+          {{- if .Values.gracefulShutdown.enabled }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep {{ .Values.gracefulShutdown.sleepSeconds }}"]
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            # Static configuration; defaults keep rendering safe if env: is replaced wholesale
+            - name: TZ
+              value: {{ get .Values.env "TZ" | default "UTC" | quote }}
+            - name: ERROR_LOG_ENABLED
+              value: {{ get .Values.env "ERROR_LOG_ENABLED" | default "false" | quote }}
+            - name: BATCH_UPDATE_ENABLED
+              value: {{ get .Values.env "BATCH_UPDATE_ENABLED" | default "false" | quote }}
+
+            {{- if and .Values.database.host (or (eq .Values.database.type "postgresql") (eq .Values.database.type "mysql")) }}
+            - name: SQL_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "new-api.secretName" . }}
+                  key: {{ .Values.auth.secretKeys.SQL_DSN }}
+            {{- end }}
+            {{- if .Values.database.logDsn }}
+            - name: LOG_SQL_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "new-api.secretName" . }}
+                  key: {{ .Values.auth.secretKeys.LOG_SQL_DSN }}
+            {{- end }}
+
+            {{- if .Values.redis.host }}
+            - name: REDIS_CONN_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "new-api.secretName" . }}
+                  key: {{ .Values.auth.secretKeys.REDIS_CONN_STRING }}
+            {{- with .Values.redis.poolSize }}
+            - name: REDIS_POOL_SIZE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+
+            {{- if or .Values.auth.sessionSecret .Values.auth.existingSecret }}
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "new-api.secretName" . }}
+                  key: {{ .Values.auth.secretKeys.SESSION_SECRET }}
+            {{- end }}
+            {{- if or .Values.auth.cryptoSecret .Values.auth.existingSecret }}
+            - name: CRYPTO_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "new-api.secretName" . }}
+                  key: {{ .Values.auth.secretKeys.CRYPTO_SECRET }}
+            {{- end }}
+
+            {{- with .Values.nodeType }}
+            - name: NODE_TYPE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.frontendBaseUrl }}
+            - name: FRONTEND_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.startupProbe.enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.probePath }}
+              port: http
+            initialDelaySeconds: {{ .Values.startupProbe.initialDelaySeconds }}
+            timeoutSeconds: {{ .Values.startupProbe.timeoutSeconds }}
+            periodSeconds: {{ .Values.startupProbe.periodSeconds }}
+            failureThreshold: {{ .Values.startupProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probePath }}
+              port: http
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probePath }}
+              port: http
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: logs
+              mountPath: /app/logs
+            # Always-writable scratch space for readOnlyRootFilesystem
+            - name: tmp
+              mountPath: /tmp
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.affinity }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if gt (int $minReplicas) 1 }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    {{- include "new-api.selectorLabels" . | nindent 20 }}
+                topologyKey: kubernetes.io/hostname
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        {{- if or (not .Values.dataVolume.enabled) .Values.dataVolume.existingPvc }}
+        - name: data
+          {{- if not .Values.dataVolume.enabled }}
+          emptyDir:
+            {{- with .Values.dataVolume.emptyDirSizeLimit }}
+            sizeLimit: {{ . | quote }}
+            {{- else }}
+            {}
+            {{- end }}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.dataVolume.existingPvc }}
+          {{- end }}
+        {{- end }}
+        {{- if or (not .Values.logsVolume.enabled) (eq .Values.logsVolume.type "emptyDir") (eq .Values.logsVolume.type "hostPath") .Values.logsVolume.existingPvc }}
+        - name: logs
+          {{- if or (not .Values.logsVolume.enabled) (eq .Values.logsVolume.type "emptyDir") }}
+          emptyDir: {}
+          {{- else if eq .Values.logsVolume.type "hostPath" }}
+          hostPath:
+            path: {{ .Values.logsVolume.hostPath.path }}
+            type: {{ .Values.logsVolume.hostPath.type }}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.logsVolume.existingPvc }}
+          {{- end }}
+        {{- end }}
+        - name: tmp
+          emptyDir: {}
+  {{- if or (and .Values.dataVolume.enabled (not .Values.dataVolume.existingPvc)) (and .Values.logsVolume.enabled (eq .Values.logsVolume.type "pvc") (not .Values.logsVolume.existingPvc)) }}
+  volumeClaimTemplates:
+    {{- if and .Values.dataVolume.enabled (not .Values.dataVolume.existingPvc) }}
+    - metadata:
+        name: data
+        labels:
+          {{- include "new-api.selectorLabels" . | nindent 10 }}
+      spec:
+        {{- with .Values.dataVolume.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        accessModes:
+          - {{ .Values.dataVolume.accessMode }}
+        resources:
+          requests:
+            storage: {{ .Values.dataVolume.size }}
+    {{- end }}
+    {{- if and .Values.logsVolume.enabled (eq .Values.logsVolume.type "pvc") (not .Values.logsVolume.existingPvc) }}
+    - metadata:
+        name: logs
+        labels:
+          {{- include "new-api.selectorLabels" . | nindent 10 }}
+      spec:
+        {{- with .Values.logsVolume.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        accessModes:
+          - {{ .Values.logsVolume.accessMode }}
+        resources:
+          requests:
+            storage: {{ .Values.logsVolume.size }}
+    {{- end }}
+  {{- end }}
