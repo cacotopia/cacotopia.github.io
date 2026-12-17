@@ -343,23 +343,25 @@ Validation aggregates all detected problems and fails rendering with actionable 
 
 Rules:
 
-1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters.
-2. `backend.replicaCount` is exactly 1.
-3. `web.replicaCount` is a positive integer.
-4. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
-5. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
-6. `ingress.enabled=true` requires a non-empty `ingress.hosts` list of non-empty strings. Null or a non-list fails cleanly.
-7. `persistence.data.accessMode` is non-empty and is not `ReadOnlyMany`.
-8. When `secrets.existingSecret` is empty:
-   - bundled PostgreSQL requires a non-empty `postgresql.auth.password`;
-   - external PostgreSQL requires a non-empty `secrets.databaseUrl` beginning with `postgres://` or `postgresql://`;
+1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters. `oac.name` and `.Release.Name` are independently validated as Kubernetes label values (at most 63 characters, alphanumeric or `-`, `_`, `.`, beginning and ending with alphanumeric).
+2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, and `persistence.data` must be maps when present. Non-map values produce an aggregated type error and nested checks are skipped safely.
+3. `backend.replicaCount` is exactly 1.
+4. `web.replicaCount` is a positive integer.
+5. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
+6. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
+7. `ingress.enabled=true` requires a non-empty `ingress.hosts` list of non-empty strings. Null or a non-list fails cleanly.
+8. `persistence.data.accessMode` is non-empty. `ReadOnlyMany` is rejected only when this chart creates the data PVC (`enabled=true` and no `existingClaim`); it is irrelevant for ephemeral storage or an existing claim.
+9. When `secrets.existingSecret` is empty:
+   - bundled PostgreSQL requires non-empty string `postgresql.auth.username`, `postgresql.auth.database`, and `postgresql.auth.password`;
+   - external PostgreSQL requires a non-empty `secrets.databaseUrl` beginning with `postgres://` or `postgresql://` and containing a host;
    - bundled Redis requires a non-empty `redis.auth.password`;
-   - external Redis requires a non-empty `secrets.redisUrl` beginning with `redis://` or `rediss://`;
+   - external Redis requires a non-empty `secrets.redisUrl` beginning with `redis://` or `rediss://` and containing a host;
    - an in-cluster or external agent requires `secrets.agentToken` of at least 32 characters.
-9. `REPLACE_ME` and `CHANGE-ME` placeholders in directly supplied credentials and agent tokens are rejected.
-10. Setting both `secrets.existingSecret` and any direct `secrets.databaseUrl`, `secrets.redisUrl`, or `secrets.agentToken` is rejected as ambiguous.
-11. `secrets.databaseUrl` is rejected while `postgresql.enabled=true`, and `secrets.redisUrl` is rejected while `redis.enabled=true`; those modes use their subchart auth values.
-12. `agent.externalURL` must be empty when `agent.enabled=true`; use the in-cluster Service in that mode.
+10. `REPLACE_ME` and `CHANGE-ME` placeholders in directly supplied credentials and agent tokens are rejected.
+11. Setting both `secrets.existingSecret` and any direct `secrets.databaseUrl`, `secrets.redisUrl`, or `secrets.agentToken` is rejected as ambiguous.
+12. `secrets.databaseUrl` is rejected while `postgresql.enabled=true`, and `secrets.redisUrl` is rejected while `redis.enabled=true`; those modes use their subchart auth values.
+13. `agent.externalURL` must be empty when `agent.enabled=true`. When it is non-empty with `agent.enabled=false`, it must be an absolute `http` or `https` URL with a host.
+14. While the chart generates bundled database URLs (`secrets.existingSecret` empty), configurations whose actual subchart credentials or endpoints cannot be inferred are rejected with directions to supply a complete external URL instead: PostgreSQL/Redis `auth.existingSecret`, global PostgreSQL auth/name/port overrides, global Redis password, Redis `auth.enabled=false`, PostgreSQL replication, and Redis replication or Sentinel. Local subchart `nameOverride`/`fullnameOverride` and the explicit `host` overrides remain supported.
 
 When `secrets.existingSecret` is set, the chart does not inspect or validate the external Secret's contents because it does not use `lookup`. The external Secret owner is responsible for the required keys, and the operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication.
 

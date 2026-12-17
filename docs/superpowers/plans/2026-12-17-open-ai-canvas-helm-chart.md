@@ -386,6 +386,8 @@ git commit -m "feat(open-ai-canvas): add chart scaffold and dependencies"
 - Create: `charts/open-ai-canvas/templates/configmap.yaml`
 - Create: `charts/open-ai-canvas/templates/secret.yaml`
 
+**Quality-review amendment:** the implemented validation also independently checks `oac.name` and release-name label validity; guards all nested parent maps; requires database URL hosts and absolute HTTP(S) external agent URLs; applies the `ReadOnlyMany` restriction only to a chart-created PVC; and rejects bundled auth/topology/global-override combinations whose actual connection details cannot be inferred while the chart generates the URL. Those database-mode guards do not apply when `secrets.existingSecret` supplies the complete connection URL. See design section 5, rules 1–14, for the authoritative final behavior. The original code block below remains the baseline implementation; the follow-up commit `fix(open-ai-canvas): harden config validation against unsupported modes` contains the complete amendment.
+
 - [ ] **Step 1: Prove missing credentials currently pass**
 
 Run:
