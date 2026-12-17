@@ -116,7 +116,7 @@ The external Secret must contain:
 - `REDIS_URL`;
 - `YINGCE_AGENT_TOKEN` whenever the in-cluster or external Agent is configured.
 
-`secrets.existingSecret` is mutually exclusive with direct `secrets.databaseUrl`, `secrets.redisUrl`, and `secrets.agentToken`. In this mode the chart renders no managed Secret. It performs no `lookup`, requires no Helm Secret-read permission, and does **not** validate or inspect the external Secret's contents. The Secret owner is responsible for complete, correct values.
+`secrets.existingSecret` is mutually exclusive with direct `secrets.databaseUrl`, `secrets.redisUrl`, and `secrets.agentToken`. In this mode the parent chart renders no managed Secret. Parent-chart templates perform no `lookup` of `secrets.existingSecret` and need no permission to read its contents; they also do **not** validate or inspect that Secret's contents. The Secret owner is responsible for complete, correct values. This clarification is limited to the parent chart: if either Bitnami database subchart remains enabled, that subchart's own password-management lookup behavior may still occur and may require Secret-read permission. Disable the corresponding subchart when using an external database or Redis.
 
 If `existingSecret` is used while either bundled subchart remains enabled, the externally supplied URL must match that subchart's Service, database, and credentials. The chart does not derive or reconcile the external URL, and the subchart still needs a workable authentication configuration.
 
@@ -134,7 +134,7 @@ Changing an external Secret does not automatically roll the backend or Agent. Af
 2. Restart any externally hosted Agent with the same new token.
 3. Confirm both sides use the new value; running Pods retain their old environment variable until restarted.
 
-The `checksum/secret` pod annotation covers only the chart-managed Secret, not `existingSecret` contents. Changing a direct `secrets.agentToken` updates that checksum and rolls the backend and in-cluster Agent.
+The `checksum/secret` pod annotation covers only the chart-managed Secret, not `existingSecret` contents. When an in-cluster or external Agent is configured, `YINGCE_AGENT_TOKEN` is included in that managed Secret, so changing a direct `secrets.agentToken` updates the checksum and rolls the backend; it also rolls the in-cluster Agent when `agent.enabled=true`. In embedded mode (`agent.enabled=false` and `agent.externalURL=""`), no Agent token is rendered or used. Changing an unused `secrets.agentToken` then leaves the Secret checksum unchanged and does not roll workloads.
 
 ### Bundled database host names
 
@@ -261,7 +261,7 @@ persistence:
 - `storageClass=""` uses the cluster's default StorageClass.
 - `enabled=false` mounts an ephemeral `emptyDir` at `/data`, suitable only for testing; data is lost when the Pod is replaced.
 
-The backend runs as UID/GID `1000` with `fsGroup: 1000`. Verify that the StorageClass and volume permissions allow that user to write a fresh volume. The backend is limited to exactly one replica and uses `Recreate` because `/data` is local and the Agent bridge is Pod-specific. Its default 660-second termination grace period covers the configured 10-minute shutdown timeout and migration waiting.
+The backend runs as UID/GID `1000` with `fsGroup: 1000`. Verify that the StorageClass and volume permissions allow that user to write a fresh volume. The backend is limited to exactly one replica and uses `Recreate` because `/data` is local and the Agent bridge is Pod-specific. Its default 660-second termination grace period provides 60 seconds above the configured 10-minute shutdown timeout for backend drain headroom. It is not a migration-verification timeout and does not bound the init containers' migration wait loop. The Deployment's `progressDeadlineSeconds: 3600` is a rollout progress deadline, not termination grace.
 
 PostgreSQL and Redis persistence are controlled by `postgresql.primary.persistence` and `redis.master.persistence`; both default to enabled with `8Gi` volumes. Redis is configured with AOF enabled (`appendonly yes`) and RDB disabled (`save ""`) to match upstream durability settings. Test PostgreSQL, Redis where relevant, and `/data` restores before relying on your backup procedure. Back up before upgrades, uninstall, or manual claim deletion, and review the StorageClass reclaim policy.
 
