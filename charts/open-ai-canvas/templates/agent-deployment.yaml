@@ -1,0 +1,91 @@
+{{- if .Values.agent.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oac.fullname" . }}-agent
+  labels:
+    {{- include "oac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  replicas: {{ .Values.agent.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oac.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: agent
+  template:
+    metadata:
+      labels:
+        {{- include "oac.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: agent
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "oac.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "oac.imagePullSecrets" . | nindent 6 }}
+      {{- include "oac.scheduling" . | nindent 6 }}
+      securityContext:
+        {{- include "oac.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: agent
+          image: {{ include "oac.image" (dict "root" . "component" "agent") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            {{- include "oac.agentTokenEnv" . | nindent 12 }}
+            - name: MAX_CONCURRENT_SESSIONS
+              value: {{ .Values.agent.maxSessions | quote }}
+            - name: YINGCE_AGENT_SESSION_CAP
+              value: {{ .Values.agent.sessionCap | quote }}
+            - name: NODE_MAX_OLD_SPACE_SIZE
+              value: {{ .Values.agent.nodeMemoryMB | quote }}
+            - name: YINGCE_AGENT_MAX_QUEUE
+              value: {{ .Values.agent.maxQueue | quote }}
+            - name: YINGCE_AGENT_QUEUE_TIMEOUT_SECONDS
+              value: {{ .Values.agent.queueTimeoutSeconds | quote }}
+            - name: YINGCE_AGENT_BODY_TIMEOUT_SECONDS
+              value: {{ .Values.agent.bodyTimeoutSeconds | quote }}
+            - name: YINGCE_AGENT_KILL_GRACE_SECONDS
+              value: {{ .Values.agent.killGraceSeconds | quote }}
+            - name: YINGCE_AGENT_ORPHAN_TTL_SECONDS
+              value: {{ .Values.agent.orphanTTLSeconds | quote }}
+            {{- with .Values.agent.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8081
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.agent.resources | nindent 12 }}
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.agent.tmpfs.sizeLimit }}
+{{- end }}
