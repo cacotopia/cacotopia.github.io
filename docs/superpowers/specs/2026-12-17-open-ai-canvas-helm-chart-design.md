@@ -368,7 +368,7 @@ Rules:
 
    Each invalid runtime value produces a field-specific message. These eight runtime ranges and the tmpfs/extraEnv types are not validated when `agent.enabled=false` because the in-cluster Agent and its settings are unused; `agent.enabled` itself and `externalURL` remain subject to validation.
 6. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
-7. `ingress.enabled=true` requires a non-empty `ingress.hosts` list of non-empty strings. Null or a non-list fails cleanly.
+7. `ingress` must be a map and `ingress.enabled` must be a boolean; `--set-string ingress.enabled=false` and other non-boolean values fail rather than being treated as truthy strings. When `ingress.enabled=true`, `ingress.className` must be a string (empty is allowed and omits `ingressClassName`), a present `ingress.annotations` must be a map, a present `ingress.tls` must be a list, and `ingress.hosts` must be a non-empty list of non-empty strings. Null or non-list hosts and wrong annotation/TLS types fail cleanly. These className/annotations/tls/hosts checks are skipped when ingress is disabled because those settings are unused; the ingress map and enabled boolean remain validated.
 8. `persistence.data.accessMode` is non-empty. `ReadOnlyMany` is rejected only when this chart creates the data PVC (`enabled=true` and no `existingClaim`); it is irrelevant for ephemeral storage or an existing claim.
 9. When `secrets.existingSecret` is empty:
    - bundled PostgreSQL requires non-empty string `postgresql.auth.username`, `postgresql.auth.database`, and `postgresql.auth.password`;

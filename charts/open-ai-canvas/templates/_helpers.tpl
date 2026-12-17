@@ -361,7 +361,21 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- $ingress := .Values.ingress -}}
 {{- if not (kindIs "map" $ingress) -}}
 {{- $problems = concat $problems (list "ingress must be a map") -}}
-{{- else if get $ingress "enabled" -}}
+{{- else -}}
+{{- $ingressEnabled := get $ingress "enabled" -}}
+{{- if not (kindIs "bool" $ingressEnabled) -}}
+{{- $problems = concat $problems (list "ingress.enabled must be a boolean") -}}
+{{- else if $ingressEnabled -}}
+{{- $className := get $ingress "className" -}}
+{{- if not (kindIs "string" $className) -}}
+{{- $problems = concat $problems (list "ingress.className must be a string when ingress.enabled=true; an empty string omits ingressClassName") -}}
+{{- end -}}
+{{- if and (hasKey $ingress "annotations") (not (kindIs "map" (get $ingress "annotations"))) -}}
+{{- $problems = concat $problems (list "ingress.annotations must be a map when present and ingress.enabled=true") -}}
+{{- end -}}
+{{- if and (hasKey $ingress "tls") (not (kindIs "slice" (get $ingress "tls"))) -}}
+{{- $problems = concat $problems (list "ingress.tls must be a list when present and ingress.enabled=true") -}}
+{{- end -}}
 {{- $hosts := get $ingress "hosts" -}}
 {{- if not (kindIs "slice" $hosts) -}}
 {{- $problems = concat $problems (list "ingress.hosts must be a list of non-empty hostnames when ingress.enabled=true") -}}
@@ -371,6 +385,7 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- range $host := $hosts -}}
 {{- if not (and (kindIs "string" $host) (trim $host)) -}}
 {{- $problems = concat $problems (list "every ingress.hosts entry must be a non-empty hostname string") -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

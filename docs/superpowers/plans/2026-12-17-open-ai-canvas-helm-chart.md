@@ -1757,10 +1757,16 @@ Expected: Ingress and notes render, and notes contain no CI credential values.
 
 - [ ] **Step 4: Commit exposure and notes**
 
+**Task 8 validation amendment:** Before committing, require `ingress` to be a map and `ingress.enabled` to be a boolean. Only when enabled, require `ingress.className` to be a string (empty allowed), `ingress.annotations` to be a map when present, and `ingress.tls` to be a list when present, while retaining the non-empty host list checks. Skip those unused settings when disabled and use the map-safe ingress/NOTES guard so null ingress fails cleanly instead of causing a nil-pointer error. Document these rules in design §5 and include the validation/spec/plan updates in this same Task 8 commit.
+
 Run:
 
 ```bash
-git add charts/open-ai-canvas/templates/ingress.yaml charts/open-ai-canvas/templates/NOTES.txt
+git add charts/open-ai-canvas/templates/ingress.yaml \
+  charts/open-ai-canvas/templates/NOTES.txt \
+  charts/open-ai-canvas/templates/_helpers.tpl \
+  docs/superpowers/specs/2026-12-17-open-ai-canvas-helm-chart-design.md \
+  docs/superpowers/plans/2026-12-17-open-ai-canvas-helm-chart.md
 git commit -m "feat(open-ai-canvas): add ingress and install notes"
 ```
 
