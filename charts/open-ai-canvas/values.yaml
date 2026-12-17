@@ -70,7 +70,9 @@ secrets:
 postgresql:
   enabled: true
   # Empty derives the host from subchart nameOverride/fullnameOverride.
-  # Set it explicitly to use another Service hostname.
+  # Set it explicitly to use another Service hostname. A non-empty
+  # namespaceOverride different from the release namespace requires this host,
+  # preferably a fully qualified cross-namespace Service DNS name.
   host: ""
   architecture: standalone
   auth:
@@ -87,8 +89,10 @@ postgresql:
 
 redis:
   enabled: true
-  # Empty derives the master host from subchart nameOverride/fullnameOverride.
-  # Set it explicitly to use another Service hostname.
+  # Empty derives the master host from subchart nameOverride/fullnameOverride;
+  # the final "<fullname>-master" name must remain at most 63 characters.
+  # A non-empty namespaceOverride different from the release namespace requires
+  # an explicit cross-namespace host, preferably its FQDN.
   host: ""
   architecture: standalone
   auth:
@@ -158,7 +162,9 @@ backend:
       cpu: "2"
       memory: 4Gi
   # extraEnv entries are appended after managed variables and can override
-  # them. Use extraEnvFrom for OIDC/object-storage credentials from Secrets.
+  # other managed variables. DATABASE_URL and CANVAS_DATABASE_DRIVER cannot be
+  # overridden because migration and migration verification share the target.
+  # Use extraEnvFrom for OIDC/object-storage credentials from Secrets.
   extraEnv: []
   extraEnvFrom: []
 

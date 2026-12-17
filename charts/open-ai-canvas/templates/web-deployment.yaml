@@ -1,3 +1,4 @@
+{{- if kindIs "map" .Values.web -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,6 +19,7 @@ spec:
         app.kubernetes.io/component: web
     spec:
       serviceAccountName: {{ include "oac.serviceAccountName" . }}
+      automountServiceAccountToken: false
       {{- include "oac.imagePullSecrets" . | nindent 6 }}
       {{- include "oac.scheduling" . | nindent 6 }}
       containers:
@@ -63,3 +65,4 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.web.resources | nindent 12 }}
+{{ end }}

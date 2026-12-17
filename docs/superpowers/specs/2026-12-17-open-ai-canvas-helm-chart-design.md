@@ -199,7 +199,7 @@ ingress:
 
 Each image's empty `tag` falls back to `.Chart.AppVersion`. Scheduling uses only the global `nodeSelector`, `tolerations`, and `affinity` values above; v1 does not duplicate those settings per component.
 
-`backend.extraEnv` and `backend.extraEnvFrom` are appended after managed environment entries so operators can supply OIDC, object storage, proxy, and other advanced settings. `web.extraEnv` and `agent.extraEnv` cover their smaller configuration surfaces. There is no separate OIDC values block.
+`backend.extraEnv` and `backend.extraEnvFrom` are appended after managed environment entries so operators can supply OIDC, object storage, proxy, and other advanced settings. Other managed environment variables may be overridden through `backend.extraEnv`, but entries named `DATABASE_URL` or `CANVAS_DATABASE_DRIVER` are rejected: migration, database waiting, `migrate-schema verify`, and the main backend must all target the same database. `backend.extraEnv` must be a list; the forbidden-name scan inspects only map entries with string `name` values, so malformed entries cannot cause a template panic. `web.extraEnv` and `agent.extraEnv` cover their smaller configuration surfaces. There is no separate OIDC values block.
 
 ## 4. Resource design
 
@@ -244,17 +244,25 @@ redis://:<escaped password>@<host>:<port>/0
 
 User, password, and database path components are URL-escaped. The helper converts query escaping's `+` representation of spaces to `%20` so credentials containing spaces round-trip correctly. CI includes a reserved-character password render check.
 
-The bundled PostgreSQL and Redis host helpers honor each subchart's `nameOverride` and `fullnameOverride`, matching the subcharts' release-name containment behavior. Their usual defaults are `<release>-postgresql` and `<release>-redis-master`. `postgresql.host` and `redis.host` provide explicit escape hatches when another Service is used. Service ports come from `postgresql.primary.service.ports.postgresql` and `redis.master.service.ports.redis`. External URLs are used verbatim and may include their own TLS and database parameters.
+Service ports come from `postgresql.primary.service.ports.postgresql` and `redis.master.service.ports.redis`. External URLs are used verbatim and may include their own TLS and database parameters.
 
-### 4.3 Persistent data
+### 4.3 Bundled database host inference
+
+When `secrets.existingSecret` is empty and a bundled subchart is enabled, the parent chart infers the unqualified in-namespace Service host unless the corresponding local `host` is non-empty. The helpers honor `nameOverride` and `fullnameOverride` using the pinned common-chart release-name containment and 63-character fullname truncation behavior. PostgreSQL standalone primary uses that fullname directly. Redis appends `-master` **after** the common fullname has been truncated to 63 characters and does not truncate the resulting Service name again. The usual defaults remain `<release>-postgresql` and `<release>-redis-master`.
+
+If `postgresql.namespaceOverride` is non-empty and differs from `.Release.Namespace`, an empty inferred `postgresql.host` fails with directions either to unset/align the override or to set an explicit cross-namespace FQDN. The same rule applies to `redis.namespaceOverride` and `redis.host`. An override equal to the release namespace is allowed. The chart deliberately does not generate cross-namespace FQDNs.
+
+The actual derived PostgreSQL primary Service name and Redis `<fullname>-master` name must be lowercase RFC 1123 labels of at most 63 characters. This rejects dots, underscores, uppercase characters, and overlong results from local overrides or long release names, including a Redis fullname that leaves insufficient room for `-master`. These local-name checks run even when `postgresql.host` or `redis.host` is set explicitly: the host value is only an endpoint-inference escape hatch and does not make an invalid subchart resource acceptable. The global `postgresql.fullnameOverride` remains unsupported for generated URLs as described below.
+
+### 4.4 Persistent data
 
 `persistence.data.enabled=true` creates `<fullname>-data` unless `existingClaim` is set. The default access mode is `ReadWriteOnce`. If `enabled=false`, the backend uses an `emptyDir` mounted at `/data`; this is explicitly ephemeral and is suitable only for testing.
 
 The backend Pod uses `Recreate`, `progressDeadlineSeconds: 3600`, `terminationGracePeriodSeconds: 660`, and `CANVAS_SHUTDOWN_TIMEOUT=10m` by default. Both init containers receive `backend.resources` so resource-quoted namespaces admit them; Kubernetes computes Pod requests using the maximum init-container request rather than summing them with the main container. Its pod security context sets `runAsNonRoot: true`, `runAsUser: 1000`, `runAsGroup: 1000`, `fsGroup: 1000`, and `seccompProfile.type: RuntimeDefault`; each container sets `allowPrivilegeEscalation: false` and drops all Linux capabilities. Explicit UID/GID 1000 avoids depending on the distro-assigned UID of the image's `app` user and makes a freshly mounted `/data` volume writable. `readOnlyRootFilesystem` is not enabled for backend in v1 because upstream does not document all of its write paths.
 
-### 4.4 Web Deployment and Service
+### 4.5 Web Deployment and Service
 
-The web container listens on port 3000 and uses the upstream image and entrypoint. It has a regular ClusterIP Service named `<fullname>-web`; its type may be `ClusterIP`, `NodePort`, or `LoadBalancer`. An optional explicit `nodePort` is supported for NodePort.
+The web container listens on port 3000 and uses the upstream image and entrypoint. It has a regular ClusterIP Service named `<fullname>-web`; its type may be `ClusterIP`, `NodePort`, or `LoadBalancer`. An optional explicit `nodePort` is supported for NodePort. The web Pod sets `automountServiceAccountToken: false`, matching backend, agent, and migration Pods. When `web` or `web.service` is not a map, the corresponding web manifests are omitted while aggregated validation reports `web must be a map` or `web.service must be a map`; NOTES uses the same guarded Service-type lookup.
 
 Two startup adaptations are required:
 
@@ -265,7 +273,7 @@ The command uses `/bin/sh`, which is present in the Nginx Alpine image. Backend 
 
 Readiness, liveness, and startup probes use HTTP `GET /` on port 3000. This also keeps web out of ready endpoints until the backend can serve the proxied homepage. Startup uses period 5 seconds and failure threshold 30; readiness and liveness use period 10 seconds and failure threshold 3.
 
-### 4.5 Backend Deployment and Service
+### 4.6 Backend Deployment and Service
 
 The backend listens on 8080 and has a ClusterIP Service named `<fullname>-backend`. The Service is used by Nginx and does not expose the agent bridge's ephemeral port.
 
@@ -300,7 +308,7 @@ Probes use:
 
 All use port 8080. A ConfigMap checksum and Secret checksum roll the Deployment when configuration changes.
 
-### 4.6 Agent Deployment and Service
+### 4.7 Agent Deployment and Service
 
 The agent listens on 8081 and has a ClusterIP Service named `<fullname>-agent`. It uses `Recreate` and exactly one replica. The token is passed by `secretKeyRef` to both agent and backend rather than exposing all database secrets to the agent.
 
@@ -323,7 +331,7 @@ The backend and in-cluster Agent Pods hash the chart-managed Secret. When an Age
 
 If `agent.enabled=false` and `agent.externalURL` is empty, the chart omits both `YINGCE_AGENT_URL` and `YINGCE_AGENT_BRIDGE_HOST`; the backend uses its embedded runtime. If `externalURL` is set, the chart configures that URL and still requires a token. An external agent must be able to reach the backend Pod IP and ephemeral bridge port; `agent.bridgeHost` can override the advertised host when the cluster network requires a different address.
 
-### 4.7 Migration Job
+### 4.8 Migration Job
 
 The Job is named `<fullname>-migrate-<10 lowercase hex characters>`. The hash is derived with SHA-256 from a YAML seed containing the release revision, chart version, backend image, image pull policy, `migrate` values, ServiceAccount name, image pull Secrets, scheduling values, and the `DATABASE_URL` Secret reference. Only the `secretKeyRef` is hashed, never the raw URL or password. Repeated renders are stable, while changing the backend image or migration settings changes the name and avoids updating a Job's immutable Pod template. With the fullname capped at 40 characters, the Job name is at most 59 characters.
 
@@ -338,7 +346,7 @@ Both containers receive only `CANVAS_DATABASE_DRIVER=postgres` and `DATABASE_URL
 
 There is no Helm hook-delete policy and no default TTL. With null TTL, Kubernetes does not clean up the current finished Job: it remains inspectable after completion or failure unless deleted or TTL-cleaned. A later ordinary Helm upgrade can delete an old hash-named Job that is absent from the new manifest, and uninstall deletes release resources, so retention across upgrades is not guaranteed. Export Job logs before a later upgrade if long-term retention is needed. Setting `ttlSecondsAfterFinished` enables Kubernetes TTL cleanup when explicitly desired.
 
-### 4.8 Ingress and NOTES
+### 4.9 Ingress and NOTES
 
 Ingress follows the LangBot shape: `hosts` is a list of hostname strings, each receiving `/` with `Prefix` path type and pointing at the web Service port 3000. `className`, `annotations`, and `tls` pass through values. An empty, null, or omitted className omits `ingressClassName`; null or omitted annotations/TLS omits those blocks.
 
@@ -353,8 +361,8 @@ Validation aggregates all detected problems and fails rendering with actionable 
 Rules:
 
 1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters. `oac.name` and `.Release.Name` are independently validated as Kubernetes label values (at most 63 characters, alphanumeric or `-`, `_`, `.`, beginning and ending with alphanumeric).
-2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `agent.tmpfs`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, `persistence.data`, and `migrate` must be maps when present and relevant. Non-map values produce an aggregated type error and nested checks are skipped safely. In particular, `agent=null` fails with `agent must be a map` rather than causing a nil-pointer panic.
-3. `backend.replicaCount` is exactly 1.
+2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `agent.tmpfs`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, `persistence.data`, and `migrate` must be maps when present and relevant. Non-map values produce an aggregated type error and nested checks are skipped safely. In particular, `agent=null` fails with `agent must be a map`, `web=null` with `web must be a map`, and `web.service=null` with `web.service must be a map`, rather than causing nil-pointer panics during full rendering or NOTES rendering.
+3. `backend.replicaCount` is exactly 1. `backend.extraEnv` must be a list. Entries that are maps with a string `name` equal to `DATABASE_URL` or `CANVAS_DATABASE_DRIVER` are rejected with directions to use `secrets.*` or bundled `postgresql.*` values; malformed entries are skipped by this name scan and cannot panic.
 4. `web.replicaCount` is a positive integer.
 5. `agent.enabled` must be a boolean; `--set-string agent.enabled=false` and other non-boolean values fail rather than being treated as truthy strings. When `agent.enabled=true`:
    - `agent.replicaCount` is exactly 1;
@@ -389,8 +397,8 @@ Rules:
 11. Setting both `secrets.existingSecret` and any direct `secrets.databaseUrl`, `secrets.redisUrl`, or `secrets.agentToken` is rejected as ambiguous.
 12. `secrets.databaseUrl` is rejected while `postgresql.enabled=true`, and `secrets.redisUrl` is rejected while `redis.enabled=true`; those modes use their subchart auth values.
 13. `agent.externalURL` must be empty when `agent.enabled=true`. When it is non-empty with `agent.enabled=false`, it must be an absolute `http` or `https` URL with a host.
-14. `secrets.existingSecret` must be a string; non-string values fail validation and cannot suppress direct-secret checks.
-15. While the chart generates bundled database URLs (`secrets.existingSecret` empty), configurations whose actual subchart credentials or endpoints cannot be inferred are rejected with directions to supply a complete external URL instead: PostgreSQL/Redis `auth.existingSecret`, global PostgreSQL auth username/database/password/existingSecret/name/port overrides, global Redis password, Redis `auth.enabled=false`, PostgreSQL/Redis TLS, PostgreSQL replication, and Redis replication or Sentinel. Local subchart `nameOverride`/`fullnameOverride` and the explicit `host` overrides remain supported.
+14. `secrets.existingSecret` must be a string; non-string values fail validation and cannot suppress direct-secret checks. When non-empty it must also be a valid Kubernetes Secret name under the DNS-subdomain rules: lowercase RFC 1123 labels separated by dots, at most 253 characters total, each label at most 63 characters and beginning/ending with a lowercase alphanumeric character, with only lowercase alphanumeric characters and hyphens within labels. Dotted names such as `canvas.runtime.database` and a valid 253-character name are accepted; uppercase, underscores, leading/trailing/double dots, overlong labels, and names over 253 characters are rejected. Wildcards are not accepted.
+15. While the chart generates bundled database URLs (`secrets.existingSecret` empty), configurations whose actual subchart credentials or endpoints cannot be inferred are rejected with directions to supply a complete external URL instead: PostgreSQL/Redis `auth.existingSecret`, global PostgreSQL auth username/database/password/existingSecret/name/port overrides, global Redis password, Redis `auth.enabled=false`, PostgreSQL/Redis TLS, PostgreSQL replication, and Redis replication or Sentinel. Local subchart `nameOverride`/`fullnameOverride` and the explicit `host` overrides remain supported subject to endpoint/name validation. A non-empty `postgresql.namespaceOverride` or `redis.namespaceOverride` that differs from `.Release.Namespace` requires a non-empty corresponding explicit `host`; equal namespace overrides are allowed. The derived PostgreSQL primary Service name and Redis final `<fullname>-master` Service name must be valid lowercase RFC 1123 labels of at most 63 characters, even when an explicit host is set. Name/host/namespaceOverride values must be strings or null. The Redis check deliberately includes the unsuffixed-then-appended `-master` behavior of the pinned common chart.
 16. `migrate.backoffLimit` must be an integer greater than or equal to 0; `migrate.activeDeadlineSeconds` must be an integer greater than 0; and `migrate.ttlSecondsAfterFinished` must be null or an integer greater than or equal to 0.
 
 When `secrets.existingSecret` is set, the parent chart does not inspect or validate that Secret's contents because its templates do not `lookup` the external Secret. This does not disable lookup behavior in the Bitnami dependencies: if either bundled PostgreSQL/Redis subchart remains enabled, its own password-management helpers may use `lookup` and require Secret-read permission. The external Secret owner is responsible for the required keys; in particular, `YINGCE_AGENT_TOKEN` must contain exactly the shared token with no surrounding whitespace or trailing newline. The operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the parent chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication. Rotating the external Secret does not trigger a Helm rollout: after rotating a token used by an Agent, restart the backend and in-cluster Agent together when present, and any externally hosted Agent separately, because running Pods retain the old token until restart. The Secret checksum annotation covers only the chart-managed Secret, not `existingSecret` contents.
@@ -437,11 +445,12 @@ Verification commands and expected results:
 2. `helm lint charts/open-ai-canvas` succeeds with CI values.
 3. `helm template --kube-version 1.32.0 open-ai-canvas-ci charts/open-ai-canvas -f charts/open-ai-canvas/ci/test-values.yaml` renders successfully.
 4. The same rendered stream passes `kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary` with zero invalid resources.
-5. Rendering with both subcharts disabled and `secrets.existingSecret` set succeeds; rendering with `agent.enabled=false` and an external URL also succeeds.
-6. Negative probes fail with the intended message for a missing, short, whitespace-containing, or non-ASCII agent token; every out-of-range/non-integer Agent runtime knob; invalid Agent boolean, tmpfs, quantity, and extraEnv types; `agent=null`; missing external database URL; two backend replicas; invalid nodePort; null Ingress hosts; and placeholder credentials. Valid minimum and maximum runtime boundaries render, while disabled Agent mode does not validate unused runtime settings.
+5. Rendering with both subcharts disabled and a dotted or valid 253-character `secrets.existingSecret` succeeds; rendering with `agent.enabled=false` and an external URL also succeeds. Invalid Secret-name probes for uppercase, underscores, leading/trailing/double dots, an overlong label, and a name over 253 characters fail with the DNS-subdomain message.
+6. Negative probes fail with the intended message for a missing, short, whitespace-containing, or non-ASCII agent token; every out-of-range/non-integer Agent runtime knob; invalid Agent boolean, tmpfs, quantity, and extraEnv types; `agent=null`, `web=null`, and `web.service=null`; missing external database URL; two backend replicas; non-list `backend.extraEnv`; `DATABASE_URL`/`CANVAS_DATABASE_DRIVER` entries in `backend.extraEnv`; invalid nodePort; null Ingress hosts; and placeholder credentials. Malformed `backend.extraEnv` entries do not panic the forbidden-name scan. Valid minimum and maximum runtime boundaries render, while disabled Agent mode does not validate unused runtime settings.
 7. A reserved-character database password renders a parseable percent-encoded `DATABASE_URL`.
 8. Secret inspection confirms that `DATABASE_URL`, `REDIS_URL`, and `YINGCE_AGENT_TOKEN` appear only in Secret resources or secretKeyRef entries, never in the ConfigMap.
 9. `python scripts/generate_index_html.py` is run; any landing-page change is committed, and `python scripts/generate_index_html.py --check` passes.
+10. Database naming probes confirm successful renders for `namespaceOverride` equal to the release namespace and for cross-namespace overrides with explicit hosts. Cross-namespace overrides without hosts fail actionably. Dotted/invalid PostgreSQL and Redis `nameOverride`/`fullnameOverride` values fail even with explicit hosts, and long Redis/fullname/release combinations whose final `-master` Service exceeds 63 characters fail rather than being silently truncated. Default and short-override URLs remain `<release>-postgresql` and `<release>-redis-master`; a 56-character Redis fullname produces a valid 63-character `<fullname>-master` URL host. The default CI render retains 29 resources and the existing resource names, with `automountServiceAccountToken: false` on the web Deployment.
 
 No live-cluster install, database migration, container pull, or browser end-to-end test is claimed.
 

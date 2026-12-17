@@ -63,23 +63,54 @@ imagePullSecrets:
 {{- end -}}
 {{- end -}}
 
-{{- define "oac.postgresqlHost" -}}
-{{- if .Values.postgresql.host -}}
-{{- .Values.postgresql.host -}}
+{{- define "oac.subchartFullname" -}}
+{{- $values := .values -}}
+{{- $fullnameOverride := get $values "fullnameOverride" -}}
+{{- if and (kindIs "string" $fullnameOverride) $fullnameOverride -}}
+{{- $fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
-{{- $chartName := default "postgresql" .Values.postgresql.nameOverride -}}
-{{- $fullname := .Values.postgresql.fullnameOverride | default (ternary .Release.Name (printf "%s-%s" .Release.Name $chartName) (contains $chartName .Release.Name)) -}}
-{{- $fullname | trunc 63 | trimSuffix "-" -}}
+{{- $chartName := .chartName -}}
+{{- $nameOverride := get $values "nameOverride" -}}
+{{- if and (kindIs "string" $nameOverride) $nameOverride -}}{{- $chartName = $nameOverride -}}{{- end -}}
+{{- if contains $chartName .releaseName -}}
+{{- .releaseName | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .releaseName $chartName | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "oac.postgresqlFullname" -}}
+{{- $values := get .Values "postgresql" -}}
+{{- if not (kindIs "map" $values) -}}{{- $values = dict -}}{{- end -}}
+{{- include "oac.subchartFullname" (dict "values" $values "releaseName" .Release.Name "chartName" "postgresql") -}}
+{{- end -}}
+
+{{- define "oac.redisFullname" -}}
+{{- $values := get .Values "redis" -}}
+{{- if not (kindIs "map" $values) -}}{{- $values = dict -}}{{- end -}}
+{{- include "oac.subchartFullname" (dict "values" $values "releaseName" .Release.Name "chartName" "redis") -}}
+{{- end -}}
+
+{{- define "oac.postgresqlHost" -}}
+{{- $values := get .Values "postgresql" -}}
+{{- $host := "" -}}
+{{- if kindIs "map" $values -}}{{- $host = get $values "host" -}}{{- end -}}
+{{- if and (kindIs "string" $host) $host -}}
+{{- $host -}}
+{{- else -}}
+{{- include "oac.postgresqlFullname" . -}}
 {{- end -}}
 {{- end -}}
 
 {{- define "oac.redisHost" -}}
-{{- if .Values.redis.host -}}
-{{- .Values.redis.host -}}
+{{- $values := get .Values "redis" -}}
+{{- $host := "" -}}
+{{- if kindIs "map" $values -}}{{- $host = get $values "host" -}}{{- end -}}
+{{- if and (kindIs "string" $host) $host -}}
+{{- $host -}}
 {{- else -}}
-{{- $chartName := default "redis" .Values.redis.nameOverride -}}
-{{- $fullname := .Values.redis.fullnameOverride | default (ternary .Release.Name (printf "%s-%s" .Release.Name $chartName) (contains $chartName .Release.Name)) -}}
-{{- printf "%s-master" $fullname | trunc 63 | trimSuffix "-" -}}
+{{- printf "%s-master" (include "oac.redisFullname" .) -}}
 {{- end -}}
 {{- end -}}
 
@@ -210,10 +241,25 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- if and (kindIs "string" .) (or (contains "REPLACE_ME" .) (contains "CHANGE-ME" .)) -}}true{{- end -}}
 {{- end -}}
 
+{{- define "oac.validDNSLabel" -}}
+{{- if and (kindIs "string" .) (le (len .) 63) (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .) -}}true{{- end -}}
+{{- end -}}
+
+{{- define "oac.validDNSSubdomain" -}}
+{{- if and (kindIs "string" .) (le (len .) 253) -}}
+{{- $valid := true -}}
+{{- range $label := splitList "." . -}}
+{{- if not (include "oac.validDNSLabel" $label) -}}{{- $valid = false -}}{{- end -}}
+{{- end -}}
+{{- if $valid -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "oac.validIngressHost" -}}
-{{- if kindIs "string" . -}}
-{{- $pattern := "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$" -}}
-{{- if and (le (len .) 253) (regexMatch $pattern .) -}}true{{- end -}}
+{{- if and (kindIs "string" .) (le (len .) 253) -}}
+{{- $hostname := . -}}
+{{- if hasPrefix "*." . -}}{{- $hostname = trimPrefix "*." . -}}{{- end -}}
+{{- if include "oac.validDNSSubdomain" $hostname -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -267,6 +313,21 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- $problems = concat $problems (list "backend.replicaCount must be an integer and must be exactly 1") -}}
 {{- else if ne (int (get $backend "replicaCount")) 1 -}}
 {{- $problems = concat $problems (list "backend.replicaCount must be exactly 1: /data is local and the remote agent bridge is Pod-specific") -}}
+{{- end -}}
+{{- if kindIs "map" $backend -}}
+{{- $backendExtraEnv := get $backend "extraEnv" -}}
+{{- if not (kindIs "slice" $backendExtraEnv) -}}
+{{- $problems = concat $problems (list "backend.extraEnv must be a list") -}}
+{{- else -}}
+{{- range $envIndex, $envEntry := $backendExtraEnv -}}
+{{- if kindIs "map" $envEntry -}}
+{{- $envName := get $envEntry "name" -}}
+{{- if and (kindIs "string" $envName) (or (eq $envName "DATABASE_URL") (eq $envName "CANVAS_DATABASE_DRIVER")) -}}
+{{- $problems = concat $problems (list (printf "backend.extraEnv[%d] sets unsupported managed variable %q; DATABASE_URL and CANVAS_DATABASE_DRIVER cannot be overridden because migration, database waiting, and migration verification must all use the same PostgreSQL target; remove the override and configure the target through secrets.databaseUrl, secrets.existingSecret, or bundled postgresql.* values" $envIndex $envName)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- $web := .Values.web -}}
@@ -540,8 +601,8 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- $existing = $existingValue -}}
 {{- if $existing -}}
 {{- $existingSecretMode = true -}}
-{{- if or (gt (len $existing) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $existing)) -}}
-{{- $problems = concat $problems (list "secrets.existingSecret must be a valid Kubernetes Secret name: lowercase RFC 1123 label of at most 63 characters") -}}
+{{- if not (include "oac.validDNSSubdomain" $existing) -}}
+{{- $problems = concat $problems (list "secrets.existingSecret must be a valid Kubernetes Secret name: a lowercase RFC 1123 DNS subdomain of at most 253 characters with dot-separated labels of at most 63 characters; each label must begin and end with a lowercase alphanumeric character and contain only lowercase alphanumeric characters or '-'") -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -580,6 +641,22 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- $problems = concat $problems (list "secrets.databaseUrl must be empty while postgresql.enabled=true; configure postgresql.auth instead") -}}
 {{- end -}}
 {{- if not $existingSecretMode -}}
+{{- range $field := list "host" "namespaceOverride" "nameOverride" "fullnameOverride" -}}
+{{- $value := get $postgresql $field -}}
+{{- if and (not (kindIs "invalid" $value)) (not (kindIs "string" $value)) -}}
+{{- $problems = concat $problems (list (printf "postgresql.%s must be a string or null" $field)) -}}
+{{- end -}}
+{{- end -}}
+{{- $postgresqlHost := get $postgresql "host" -}}
+{{- $postgresqlHostSet := and (kindIs "string" $postgresqlHost) $postgresqlHost -}}
+{{- $postgresqlNamespace := get $postgresql "namespaceOverride" -}}
+{{- if and (kindIs "string" $postgresqlNamespace) $postgresqlNamespace (ne $postgresqlNamespace .Release.Namespace) (not $postgresqlHostSet) -}}
+{{- $problems = concat $problems (list (printf "postgresql.namespaceOverride=%q differs from the release namespace %q, so an inferred unqualified Service host would be unreachable from the backend; unset postgresql.namespaceOverride or set it to %q, or set postgresql.host to an explicit cross-namespace FQDN such as <service>.<namespace>.svc.cluster.local" $postgresqlNamespace .Release.Namespace .Release.Namespace)) -}}
+{{- end -}}
+{{- $postgresqlFullname := include "oac.postgresqlFullname" . -}}
+{{- if not (include "oac.validDNSLabel" $postgresqlFullname) -}}
+{{- $problems = concat $problems (list (printf "The PostgreSQL primary Service name %q derived from postgresql.fullnameOverride, postgresql.nameOverride, or the release name is invalid; it must be a lowercase RFC 1123 label of at most 63 characters" $postgresqlFullname)) -}}
+{{- end -}}
 {{- if ne (toString (get $globalPostgresqlAuth "password")) "" -}}
 {{- $problems = concat $problems (list "global.postgresql.auth.password is unsupported while the chart generates DATABASE_URL; unset it and use postgresql.auth.password, or disable postgresql.enabled and configure a complete external URL") -}}
 {{- end -}}
@@ -647,6 +724,23 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- $problems = concat $problems (list "secrets.redisUrl must be empty while redis.enabled=true; configure redis.auth instead") -}}
 {{- end -}}
 {{- if not $existingSecretMode -}}
+{{- range $field := list "host" "namespaceOverride" "nameOverride" "fullnameOverride" -}}
+{{- $value := get $redis $field -}}
+{{- if and (not (kindIs "invalid" $value)) (not (kindIs "string" $value)) -}}
+{{- $problems = concat $problems (list (printf "redis.%s must be a string or null" $field)) -}}
+{{- end -}}
+{{- end -}}
+{{- $redisHost := get $redis "host" -}}
+{{- $redisHostSet := and (kindIs "string" $redisHost) $redisHost -}}
+{{- $redisNamespace := get $redis "namespaceOverride" -}}
+{{- if and (kindIs "string" $redisNamespace) $redisNamespace (ne $redisNamespace .Release.Namespace) (not $redisHostSet) -}}
+{{- $problems = concat $problems (list (printf "redis.namespaceOverride=%q differs from the release namespace %q, so an inferred unqualified master Service host would be unreachable from the backend; unset redis.namespaceOverride or set it to %q, or set redis.host to an explicit cross-namespace FQDN such as <service>.<namespace>.svc.cluster.local" $redisNamespace .Release.Namespace .Release.Namespace)) -}}
+{{- end -}}
+{{- $redisFullname := include "oac.redisFullname" . -}}
+{{- $redisMasterService := printf "%s-master" $redisFullname -}}
+{{- if not (include "oac.validDNSLabel" $redisMasterService) -}}
+{{- $problems = concat $problems (list (printf "The Redis master Service name %q derived from redis.fullnameOverride, redis.nameOverride, or the release name is invalid; common.names.fullname is truncated to 63 characters before '-master' is appended, so the final Redis master Service name must itself be a lowercase RFC 1123 label of at most 63 characters" $redisMasterService)) -}}
+{{- end -}}
 {{- if ne (toString (get $globalRedis "password")) "" -}}
 {{- $problems = concat $problems (list "global.redis.password is unsupported while the chart generates REDIS_URL; unset it and use redis.auth.password, or disable redis.enabled and configure a complete external URL") -}}
 {{- end -}}

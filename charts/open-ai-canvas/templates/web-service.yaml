@@ -1,3 +1,5 @@
+{{- if kindIs "map" .Values.web -}}
+{{- if kindIs "map" (get .Values.web "service") -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -22,3 +24,5 @@ spec:
       {{- if and (eq .Values.web.service.type "NodePort") .Values.web.service.nodePort }}
       nodePort: {{ .Values.web.service.nodePort }}
       {{- end }}
+{{ end }}
+{{ end }}

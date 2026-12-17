@@ -116,7 +116,7 @@ The external Secret must contain:
 - `REDIS_URL`;
 - `YINGCE_AGENT_TOKEN` whenever the in-cluster or external Agent is configured.
 
-`secrets.existingSecret` is mutually exclusive with direct `secrets.databaseUrl`, `secrets.redisUrl`, and `secrets.agentToken`. In this mode the parent chart renders no managed Secret. Parent-chart templates perform no `lookup` of `secrets.existingSecret` and need no permission to read its contents; they also do **not** validate or inspect that Secret's contents. The Secret owner is responsible for complete, correct values. This clarification is limited to the parent chart: if either Bitnami database subchart remains enabled, that subchart's own password-management lookup behavior may still occur and may require Secret-read permission. Disable the corresponding subchart when using an external database or Redis.
+`secrets.existingSecret` must be a valid Kubernetes Secret name: a lowercase RFC 1123 DNS subdomain of at most 253 characters, with dot-separated labels of at most 63 characters. Dotted names such as `canvas.runtime.database` are valid; uppercase, underscores, leading/trailing/double dots, overlong labels, and names over 253 characters are rejected. It is mutually exclusive with direct `secrets.databaseUrl`, `secrets.redisUrl`, and `secrets.agentToken`. In this mode the parent chart renders no managed Secret. Parent-chart templates perform no `lookup` of `secrets.existingSecret` and need no permission to read its contents; they also do **not** validate or inspect that Secret's contents. The Secret owner is responsible for complete, correct values. This clarification is limited to the parent chart: if either Bitnami database subchart remains enabled, that subchart's own password-management lookup behavior may still occur and may require Secret-read permission. Disable the corresponding subchart when using an external database or Redis.
 
 If `existingSecret` is used while either bundled subchart remains enabled, the externally supplied URL must match that subchart's Service, database, and credentials. The chart does not derive or reconcile the external URL, and the subchart still needs a workable authentication configuration.
 
@@ -138,7 +138,11 @@ The `checksum/secret` pod annotation covers only the chart-managed Secret, not `
 
 ### Bundled database host names
 
-Empty `postgresql.host` and `redis.host` derive Service names from the subchart's `nameOverride` or `fullnameOverride`. The usual defaults are `<release>-postgresql` and `<release>-redis-master`. Set `postgresql.host` or `redis.host` explicitly when connecting through another Service hostname. The generated URLs use `postgresql.primary.service.ports.postgresql` (default `5432`) and `redis.master.service.ports.redis` (default `6379`).
+While the parent chart generates bundled URLs, empty `postgresql.host` and `redis.host` derive Service names from the subchart's `nameOverride` or `fullnameOverride`. PostgreSQL standalone uses its fullname directly. Redis appends `-master` **after** the common fullname is truncated to 63 characters and does not truncate the final Service name again. The usual defaults are `<release>-postgresql` and `<release>-redis-master`. Each derived PostgreSQL name and final Redis `<fullname>-master` name must be a lowercase RFC 1123 label of at most 63 characters; dots, underscores, uppercase characters, and overlong results from overrides or long release names fail rendering. In particular, a Redis fullname must leave room for the seven-character `-master` suffix. These local-name checks also run when `postgresql.host` or `redis.host` is explicit, because invalid local overrides would make the subchart's own resources invalid.
+
+The common subchart namespace defaults to `.Release.Namespace`. If `postgresql.namespaceOverride` is non-empty and differs from the release namespace, an empty `postgresql.host` fails: an unqualified inferred hostname would be resolved from the backend's namespace rather than the overridden database namespace. Unset the override, set it to the release namespace, or set `postgresql.host` to an explicit cross-namespace FQDN such as `<service>.<namespace>.svc.cluster.local`. Redis applies the same rule to `redis.namespaceOverride` and `redis.host`. The chart does not automatically generate cross-namespace FQDNs. An explicit host otherwise remains the escape hatch for connecting through another Service hostname.
+
+The generated URLs use `postgresql.primary.service.ports.postgresql` (default `5432`) and `redis.master.service.ports.redis` (default `6379`).
 
 ## Agent modes
 
@@ -210,7 +214,9 @@ backend:
           key: client-secret
 ```
 
-Use `backend.extraEnvFrom` for a Secret containing several environment variables. `extraEnv` entries are appended after the chart-managed backend environment and can override managed variables. Changing a Secret referenced by `extraEnv`, `extraEnvFrom`, or `existingSecret` does not itself change the pod template and does not automatically roll the workload; use a Secret-aware rollout controller or restart the affected Pods.
+Use `backend.extraEnvFrom` for a Secret containing several environment variables. `backend.extraEnv` must be a list. Its entries are appended after the chart-managed backend environment and can override other managed variables, but `DATABASE_URL` and `CANVAS_DATABASE_DRIVER` are unsupported there and fail rendering. Those two settings must remain consistent with the migration Job, database-wait init container, and migration verification; configure the target through `secrets.databaseUrl`, `secrets.existingSecret`, or the bundled `postgresql.*` values instead.
+
+Changing a Secret referenced by `extraEnv`, `extraEnvFrom`, or `existingSecret` does not itself change the pod template and does not automatically roll the workload; use a Secret-aware rollout controller or restart the affected Pods.
 
 Private model and MCP upstream access is restricted by default. Review `config.allowPrivateUpstreams`, and use `config.allowedPrivateUpstreamHosts` and `config.mcpAllowedPrivateHosts` only for explicitly trusted hosts. These allowlists contain exact hostnames only: no URL scheme, port, or path.
 
@@ -273,7 +279,15 @@ The backend starts with `CANVAS_AUTO_MIGRATE=false`. Schema changes are applied 
 2. The main migration container runs `migrate-schema up`.
 3. The backend's `wait-for-migration` init container runs `migrate-schema verify` until the schema is current. Only then does the main backend start.
 
-The Job is named `<fullname>-migrate-<10-lowercase-hex-characters>`. Its hash is derived from the release revision, chart and backend image, migration settings, ServiceAccount, pull Secrets, scheduling settings, and the database Secret reference. It contains no raw database URL or password. This deterministic, content-sensitive naming is GitOps-friendly and avoids changing a Job's immutable Pod template in place.
+The Job is named `<fullname>-migrate-<10-lowercase-hex-characters>`. Its hash is derived from the release revision, chart and backend image, migration settings, ServiceAccount, pull Secrets, scheduling settings, and the database Secret reference. It contains no raw database URL or password. This deterministic, content-sensitive naming is GitOps-friendly and avoids changing a Job's immutable Pod template in place. An ordinary `helm upgrade` increments the release revision, so it normally produces a new Job name even when other inputs are unchanged.
+
+With `helm template`-based GitOps and a fixed release revision, changing the data in a same-name external Secret, or changing the database target, does **not** necessarily change the Job hash: the hash includes the Secret reference, not the Secret contents or raw connection target. Changing any `migrate.*` setting changes the hash, as do the image and other inputs listed above. To rerun migrations after a Job has completed in this situation, export its logs and status if needed, delete the old Job, and then trigger the GitOps sync/reapply (or otherwise reapply the manifest) so Helm recreates it. For example, after reviewing and saving the logs:
+
+```sh
+kubectl delete job <fullname>-migrate-<hash> -n <namespace>
+```
+
+Deleting the completed Job does not delete the external Secret or print any credential. If the Job still exists but is being replaced by a hash change, export logs before the old Job is removed.
 
 With the default `migrate.ttlSecondsAfterFinished: null`, Kubernetes does not TTL-delete the current Job, so it remains inspectable after completion or failure unless manually deleted. Long-term retention across upgrades is not guaranteed: a later Helm upgrade can remove an old hash-named Job that is absent from the new manifest, and uninstall deletes release resources. Export Job logs and status before a later upgrade if you need to retain them.
 
@@ -285,6 +299,12 @@ migrate:
 ```
 
 `migrate.backoffLimit` defaults to `3`, and `migrate.activeDeadlineSeconds` defaults to `1800`; the deadline also bounds database waiting. Review upstream release notes and back up both PostgreSQL and `/data` before upgrading. Chart version `0.1.0` and application version `1.9.2` are independent: a chart-only upgrade does not necessarily change the application image.
+
+Additional upgrade cautions:
+
+- **Migrations can run while old backend Pods serve.** The migration Job is an ordinary Job, not a pre-upgrade Helm hook, and it may be applied while the previous backend pods are still running. Review upstream migration backward compatibility with the old application version; for incompatible changes, use a maintenance window and stop or quiesce old traffic before applying the migration.
+- **Bundled PostgreSQL credentials are initialization settings.** `postgresql.auth.username`, `postgresql.auth.database`, and `postgresql.auth.password` effectively configure first-install database/role initialization. Changing them in Helm against an existing PVC does not reliably rename the database/role or change its password; the pinned Bitnami chart's password-update Job is disabled by default. Follow the upstream/database role, database, and password rotation procedure, then update the matching connection URL or external Secret consistently so the application and migration Job use the new target.
+- **Web assets are Pod-local.** The web release is copied into a per-backend-Pod `emptyDir`, and each web Nginx Pod keeps its HTML on its own container filesystem; there is no shared web volume. Replacing backend or web Pods during an upgrade can remove the previous hashed JavaScript/CSS chunks. Long-lived browser tabs may therefore see temporary `404` responses for old chunks after a rollout and should reload. Plan a maintenance window if this interruption is unacceptable.
 
 ## Images and registry mirrors
 
