@@ -184,7 +184,40 @@ capabilities:
 
 {{- define "oac.validateValues" -}}
 {{- $problems := list -}}
+{{- $labelPattern := "^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$" -}}
+{{- $urlAuthorityPattern := "([^/?#]*@)?(\\[[^]]+\\]|[^/?#:@]+)[^/?#]*(/|\\?|#|$)" -}}
+{{- $global := .Values.global -}}
+{{- if not (kindIs "map" $global) -}}
+{{- $global = dict -}}
+{{- end -}}
+{{- $globalPostgresql := get $global "postgresql" -}}
+{{- if not (kindIs "map" $globalPostgresql) -}}
+{{- $globalPostgresql = dict -}}
+{{- end -}}
+{{- $globalPostgresqlAuth := get $globalPostgresql "auth" -}}
+{{- if not (kindIs "map" $globalPostgresqlAuth) -}}
+{{- $globalPostgresqlAuth = dict -}}
+{{- end -}}
+{{- $globalPostgresqlService := get $globalPostgresql "service" -}}
+{{- if not (kindIs "map" $globalPostgresqlService) -}}
+{{- $globalPostgresqlService = dict -}}
+{{- end -}}
+{{- $globalPostgresqlServicePorts := get $globalPostgresqlService "ports" -}}
+{{- if not (kindIs "map" $globalPostgresqlServicePorts) -}}
+{{- $globalPostgresqlServicePorts = dict -}}
+{{- end -}}
+{{- $globalRedis := get $global "redis" -}}
+{{- if not (kindIs "map" $globalRedis) -}}
+{{- $globalRedis = dict -}}
+{{- end -}}
 {{- $fullname := include "oac.fullname" . -}}
+{{- $name := include "oac.name" . -}}
+{{- if or (not $name) (gt (len $name) 63) (not (regexMatch $labelPattern $name)) -}}
+{{- $problems = concat $problems (list "oac.name must be a non-empty Kubernetes label value of at most 63 characters, beginning and ending with an alphanumeric character and containing only alphanumeric characters, '-', '_' or '.'") -}}
+{{- end -}}
+{{- if or (not .Release.Name) (gt (len .Release.Name) 63) (not (regexMatch $labelPattern .Release.Name)) -}}
+{{- $problems = concat $problems (list "release name must be a valid app.kubernetes.io/instance label value of at most 63 characters") -}}
+{{- end -}}
 {{- if gt (len $fullname) 40 -}}
 {{- $problems = concat $problems (list "rendered fullname must be <= 40 characters") -}}
 {{- end -}}
@@ -192,25 +225,29 @@ capabilities:
 {{- $problems = concat $problems (list "nameOverride/fullnameOverride/release name must produce an RFC 1123 label (lowercase alphanumeric or '-', beginning and ending with alphanumeric)") -}}
 {{- end -}}
 
-{{- if not (include "oac.isInteger" .Values.backend.replicaCount) -}}
+{{- $backend := .Values.backend -}}
+{{- if not (kindIs "map" $backend) -}}
+{{- $problems = concat $problems (list "backend must be a map") -}}
+{{- else if not (include "oac.isInteger" (get $backend "replicaCount")) -}}
 {{- $problems = concat $problems (list "backend.replicaCount must be an integer and must be exactly 1") -}}
-{{- else if ne (int .Values.backend.replicaCount) 1 -}}
+{{- else if ne (int (get $backend "replicaCount")) 1 -}}
 {{- $problems = concat $problems (list "backend.replicaCount must be exactly 1: /data is local and the remote agent bridge is Pod-specific") -}}
 {{- end -}}
-{{- if not (include "oac.isInteger" .Values.web.replicaCount) -}}
+
+{{- $web := .Values.web -}}
+{{- if not (kindIs "map" $web) -}}
+{{- $problems = concat $problems (list "web must be a map") -}}
+{{- else -}}
+{{- $webReplicaCount := get $web "replicaCount" -}}
+{{- if not (include "oac.isInteger" $webReplicaCount) -}}
 {{- $problems = concat $problems (list "web.replicaCount must be a positive integer") -}}
-{{- else if lt (int .Values.web.replicaCount) 1 -}}
+{{- else if lt (int $webReplicaCount) 1 -}}
 {{- $problems = concat $problems (list "web.replicaCount must be at least 1") -}}
 {{- end -}}
-{{- if .Values.agent.enabled -}}
-{{- if not (include "oac.isInteger" .Values.agent.replicaCount) -}}
-{{- $problems = concat $problems (list "agent.replicaCount must be an integer and must be exactly 1 when agent.enabled=true") -}}
-{{- else if ne (int .Values.agent.replicaCount) 1 -}}
-{{- $problems = concat $problems (list "agent.replicaCount must be exactly 1 when agent.enabled=true") -}}
-{{- end -}}
-{{- end -}}
-
-{{- $service := .Values.web.service | default dict -}}
+{{- $service := get $web "service" -}}
+{{- if not (kindIs "map" $service) -}}
+{{- $problems = concat $problems (list "web.service must be a map") -}}
+{{- else -}}
 {{- $serviceType := get $service "type" -}}
 {{- if not (has $serviceType (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
 {{- $problems = concat $problems (list (printf "web.service.type %v is invalid; use ClusterIP, NodePort or LoadBalancer" $serviceType)) -}}
@@ -225,9 +262,40 @@ capabilities:
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
 
-{{- $ingress := .Values.ingress | default dict -}}
-{{- if get $ingress "enabled" -}}
+{{- $agent := .Values.agent -}}
+{{- $agentValid := kindIs "map" $agent -}}
+{{- $agentEnabled := false -}}
+{{- $agentExternalURL := "" -}}
+{{- if not $agentValid -}}
+{{- $problems = concat $problems (list "agent must be a map") -}}
+{{- else -}}
+{{- $agentEnabled = get $agent "enabled" -}}
+{{- $agentExternalURL = get $agent "externalURL" | default "" -}}
+{{- if $agentEnabled -}}
+{{- $agentReplicaCount := get $agent "replicaCount" -}}
+{{- if not (include "oac.isInteger" $agentReplicaCount) -}}
+{{- $problems = concat $problems (list "agent.replicaCount must be an integer and must be exactly 1 when agent.enabled=true") -}}
+{{- else if ne (int $agentReplicaCount) 1 -}}
+{{- $problems = concat $problems (list "agent.replicaCount must be exactly 1 when agent.enabled=true") -}}
+{{- end -}}
+{{- end -}}
+{{- if and $agentEnabled $agentExternalURL -}}
+{{- $problems = concat $problems (list "agent.externalURL must be empty when agent.enabled=true; the chart creates the in-cluster agent Service") -}}
+{{- else if and (not $agentEnabled) $agentExternalURL -}}
+{{- if not (and (kindIs "string" $agentExternalURL) (regexMatch (printf "^https?://%s" $urlAuthorityPattern) $agentExternalURL)) -}}
+{{- $problems = concat $problems (list "agent.externalURL must be an absolute http:// or https:// URL with a non-empty host when agent.enabled=false") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $agentConfigured := or $agentEnabled $agentExternalURL -}}
+
+{{- $ingress := .Values.ingress -}}
+{{- if not (kindIs "map" $ingress) -}}
+{{- $problems = concat $problems (list "ingress must be a map") -}}
+{{- else if get $ingress "enabled" -}}
 {{- $hosts := get $ingress "hosts" -}}
 {{- if not (kindIs "slice" $hosts) -}}
 {{- $problems = concat $problems (list "ingress.hosts must be a list of non-empty hostnames when ingress.enabled=true") -}}
@@ -242,69 +310,188 @@ capabilities:
 {{- end -}}
 {{- end -}}
 
-{{- $data := .Values.persistence.data | default dict -}}
+{{- $persistence := .Values.persistence -}}
+{{- if not (kindIs "map" $persistence) -}}
+{{- $problems = concat $problems (list "persistence must be a map") -}}
+{{- else -}}
+{{- $data := get $persistence "data" -}}
+{{- if not (kindIs "map" $data) -}}
+{{- $problems = concat $problems (list "persistence.data must be a map") -}}
+{{- else -}}
 {{- $accessMode := get $data "accessMode" -}}
 {{- if not (and (kindIs "string" $accessMode) (trim $accessMode)) -}}
 {{- $problems = concat $problems (list "persistence.data.accessMode must be non-empty") -}}
-{{- else if eq $accessMode "ReadOnlyMany" -}}
-{{- $problems = concat $problems (list "persistence.data.accessMode cannot be ReadOnlyMany because backend writes to /data") -}}
+{{- else if and (eq $accessMode "ReadOnlyMany") (get $data "enabled") (not (get $data "existingClaim")) -}}
+{{- $problems = concat $problems (list "persistence.data.accessMode cannot be ReadOnlyMany when this chart creates the data PVC because backend writes to /data; disable persistence.data or set existingClaim to use an existing claim") -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
-{{- $secrets := .Values.secrets | default dict -}}
-{{- $existing := get $secrets "existingSecret" | default "" -}}
-{{- $databaseURL := get $secrets "databaseUrl" | default "" -}}
-{{- $redisURL := get $secrets "redisUrl" | default "" -}}
-{{- $agentToken := get $secrets "agentToken" | default "" -}}
-{{- if $existing -}}
-{{- if or $databaseURL $redisURL $agentToken -}}
+{{- $config := .Values.config -}}
+{{- if not (kindIs "map" $config) -}}
+{{- $problems = concat $problems (list "config must be a map") -}}
+{{- end -}}
+
+{{- $postgresql := .Values.postgresql -}}
+{{- $postgresqlValid := kindIs "map" $postgresql -}}
+{{- $postgresqlEnabled := false -}}
+{{- $postgresqlAuth := dict -}}
+{{- $postgresqlAuthValid := false -}}
+{{- if not $postgresqlValid -}}
+{{- $problems = concat $problems (list "postgresql must be a map") -}}
+{{- else -}}
+{{- $postgresqlEnabled = get $postgresql "enabled" -}}
+{{- $postgresqlAuth = get $postgresql "auth" -}}
+{{- $postgresqlAuthValid = kindIs "map" $postgresqlAuth -}}
+{{- if not $postgresqlAuthValid -}}
+{{- $problems = concat $problems (list "postgresql.auth must be a map") -}}
+{{- end -}}
+{{- end -}}
+
+{{- $redis := .Values.redis -}}
+{{- $redisValid := kindIs "map" $redis -}}
+{{- $redisEnabled := false -}}
+{{- $redisAuth := dict -}}
+{{- $redisAuthValid := false -}}
+{{- if not $redisValid -}}
+{{- $problems = concat $problems (list "redis must be a map") -}}
+{{- else -}}
+{{- $redisEnabled = get $redis "enabled" -}}
+{{- $redisAuth = get $redis "auth" -}}
+{{- $redisAuthValid = kindIs "map" $redisAuth -}}
+{{- if not $redisAuthValid -}}
+{{- $problems = concat $problems (list "redis.auth must be a map") -}}
+{{- end -}}
+{{- end -}}
+
+{{- $secrets := .Values.secrets -}}
+{{- $secretsValid := kindIs "map" $secrets -}}
+{{- $existing := "" -}}
+{{- $databaseURL := "" -}}
+{{- $redisURL := "" -}}
+{{- $agentToken := "" -}}
+{{- if not $secretsValid -}}
+{{- $problems = concat $problems (list "secrets must be a map") -}}
+{{- else -}}
+{{- $existing = get $secrets "existingSecret" | default "" -}}
+{{- $databaseURL = get $secrets "databaseUrl" | default "" -}}
+{{- $redisURL = get $secrets "redisUrl" | default "" -}}
+{{- $agentToken = get $secrets "agentToken" | default "" -}}
+{{- if and $existing (or $databaseURL $redisURL $agentToken) -}}
 {{- $problems = concat $problems (list "secrets.existingSecret and direct secrets.databaseUrl/redisUrl/agentToken are mutually exclusive; put values only in the external Secret") -}}
 {{- end -}}
-{{- else -}}
-{{- if .Values.postgresql.enabled -}}
-{{- $password := .Values.postgresql.auth.password | default "" -}}
+{{- end -}}
+
+{{- if $postgresqlValid -}}
+{{- if $postgresqlEnabled -}}
+{{- if $postgresqlAuthValid -}}
+{{- if not $existing -}}
+{{- $password := get $postgresqlAuth "password" | default "" -}}
 {{- if not $password -}}
 {{- $problems = concat $problems (list "postgresql.auth.password is required when the bundled PostgreSQL is enabled") -}}
 {{- else if include "oac.hasPlaceholder" $password -}}
 {{- $problems = concat $problems (list "postgresql.auth.password contains REPLACE_ME/CHANGE-ME; generate a real password") -}}
 {{- end -}}
-{{- if $databaseURL -}}
+{{- if get $postgresqlAuth "existingSecret" -}}
+{{- $problems = concat $problems (list "postgresql.auth.existingSecret is unsupported while the chart generates DATABASE_URL; disable postgresql.enabled and configure a complete external DATABASE_URL with secrets.existingSecret or secrets.databaseUrl") -}}
+{{- end -}}
+{{- $username := get $postgresqlAuth "username" -}}
+{{- if not (and (kindIs "string" $username) (trim $username)) -}}
+{{- $problems = concat $problems (list "postgresql.auth.username must be a non-empty string while the chart generates DATABASE_URL") -}}
+{{- end -}}
+{{- $database := get $postgresqlAuth "database" -}}
+{{- if not (and (kindIs "string" $database) (trim $database)) -}}
+{{- $problems = concat $problems (list "postgresql.auth.database must be a non-empty string while the chart generates DATABASE_URL") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $secretsValid $databaseURL -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl must be empty while postgresql.enabled=true; configure postgresql.auth instead") -}}
 {{- end -}}
-{{- else -}}
+{{- if not $existing -}}
+{{- if ne (toString (get $globalPostgresqlAuth "password")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.auth.password is unsupported while the chart generates DATABASE_URL; unset it and use postgresql.auth.password, or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresqlAuth "postgresPassword")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.auth.postgresPassword is unsupported while the chart generates DATABASE_URL; unset it or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresql "fullnameOverride")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.fullnameOverride is unsupported while the chart generates DATABASE_URL because the Service host helper cannot model it; use local postgresql.fullnameOverride/nameOverride or postgresql.host") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresqlServicePorts "postgresql")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.service.ports.postgresql is unsupported while the chart generates DATABASE_URL because the port helper cannot model it; use local postgresql.primary.service.ports.postgresql") -}}
+{{- end -}}
+{{- $postgresqlArchitecture := get $postgresql "architecture" -}}
+{{- if not (and (kindIs "string" $postgresqlArchitecture) (eq $postgresqlArchitecture "standalone")) -}}
+{{- $problems = concat $problems (list "non-standalone postgresql.architecture is unsupported while the chart generates DATABASE_URL; disable postgresql.enabled and use secrets.existingSecret or secrets.databaseUrl for the external PostgreSQL URL") -}}
+{{- end -}}
+{{- end -}}
+{{- else if and $secretsValid (not $existing) -}}
 {{- if not $databaseURL -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl is required when postgresql.enabled=false and secrets.existingSecret is empty") -}}
 {{- else if not (kindIs "string" $databaseURL) -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl must be a connection-string string") -}}
 {{- else if not (or (hasPrefix "postgres://" $databaseURL) (hasPrefix "postgresql://" $databaseURL)) -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl must start with postgres:// or postgresql://") -}}
+{{- else if not (regexMatch (printf "^postgres(ql)?://%s" $urlAuthorityPattern) $databaseURL) -}}
+{{- $problems = concat $problems (list "secrets.databaseUrl must include a non-empty URL host") -}}
 {{- else if include "oac.hasPlaceholder" $databaseURL -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl contains REPLACE_ME/CHANGE-ME; replace it with real connection details") -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
 
-{{- if .Values.redis.enabled -}}
-{{- $password := .Values.redis.auth.password | default "" -}}
+{{- if $redisValid -}}
+{{- if $redisEnabled -}}
+{{- if $redisAuthValid -}}
+{{- if not $existing -}}
+{{- $password := get $redisAuth "password" | default "" -}}
 {{- if not $password -}}
 {{- $problems = concat $problems (list "redis.auth.password is required when bundled Redis is enabled") -}}
 {{- else if include "oac.hasPlaceholder" $password -}}
 {{- $problems = concat $problems (list "redis.auth.password contains REPLACE_ME/CHANGE-ME; generate a real password") -}}
 {{- end -}}
-{{- if $redisURL -}}
+{{- if get $redisAuth "existingSecret" -}}
+{{- $problems = concat $problems (list "redis.auth.existingSecret is unsupported while the chart generates REDIS_URL; disable redis.enabled and configure a complete external REDIS_URL with secrets.existingSecret or secrets.redisUrl") -}}
+{{- end -}}
+{{- if eq (get $redisAuth "enabled") false -}}
+{{- $problems = concat $problems (list "redis.auth.enabled=false is unsupported while the chart generates an authenticated REDIS_URL; enable Redis AUTH or disable redis.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $secretsValid $redisURL -}}
 {{- $problems = concat $problems (list "secrets.redisUrl must be empty while redis.enabled=true; configure redis.auth instead") -}}
 {{- end -}}
-{{- else -}}
+{{- if not $existing -}}
+{{- if ne (toString (get $globalRedis "password")) "" -}}
+{{- $problems = concat $problems (list "global.redis.password is unsupported while the chart generates REDIS_URL; unset it and use redis.auth.password, or disable redis.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- $redisArchitecture := get $redis "architecture" -}}
+{{- $redisSentinel := get $redis "sentinel" -}}
+{{- $redisSentinelEnabled := false -}}
+{{- if kindIs "map" $redisSentinel -}}
+{{- $redisSentinelEnabled = get $redisSentinel "enabled" -}}
+{{- end -}}
+{{- if or (not (and (kindIs "string" $redisArchitecture) (eq $redisArchitecture "standalone"))) $redisSentinelEnabled -}}
+{{- $problems = concat $problems (list "replication/Sentinel Redis is unsupported while the chart generates REDIS_URL; disable redis.enabled and use secrets.existingSecret or secrets.redisUrl for the external Redis URL") -}}
+{{- end -}}
+{{- end -}}
+{{- else if and $secretsValid (not $existing) -}}
 {{- if not $redisURL -}}
 {{- $problems = concat $problems (list "secrets.redisUrl is required when redis.enabled=false and secrets.existingSecret is empty") -}}
 {{- else if not (kindIs "string" $redisURL) -}}
 {{- $problems = concat $problems (list "secrets.redisUrl must be a connection-string string") -}}
 {{- else if not (or (hasPrefix "redis://" $redisURL) (hasPrefix "rediss://" $redisURL)) -}}
 {{- $problems = concat $problems (list "secrets.redisUrl must start with redis:// or rediss://") -}}
+{{- else if not (regexMatch (printf "^rediss?://%s" $urlAuthorityPattern) $redisURL) -}}
+{{- $problems = concat $problems (list "secrets.redisUrl must include a non-empty URL host") -}}
 {{- else if include "oac.hasPlaceholder" $redisURL -}}
 {{- $problems = concat $problems (list "secrets.redisUrl contains REPLACE_ME/CHANGE-ME; replace it with real connection details") -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
 
-{{- if include "oac.agentConfigured" . -}}
+{{- if and $secretsValid (not $existing) $agentConfigured -}}
 {{- if not $agentToken -}}
 {{- $problems = concat $problems (list "secrets.agentToken is required when agent.enabled=true or agent.externalURL is set (openssl rand -hex 32)") -}}
 {{- else if not (kindIs "string" $agentToken) -}}
@@ -314,11 +501,6 @@ capabilities:
 {{- else if include "oac.hasPlaceholder" $agentToken -}}
 {{- $problems = concat $problems (list "secrets.agentToken contains REPLACE_ME/CHANGE-ME; generate a real token") -}}
 {{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{- if and .Values.agent.enabled .Values.agent.externalURL -}}
-{{- $problems = concat $problems (list "agent.externalURL must be empty when agent.enabled=true; the chart creates the in-cluster agent Service") -}}
 {{- end -}}
 
 {{- if $problems -}}
