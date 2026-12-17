@@ -50,10 +50,13 @@ secrets:
   # When set, no chart-managed Secret is created. It must contain DATABASE_URL
   # and REDIS_URL, plus YINGCE_AGENT_TOKEN when an agent is configured.
   existingSecret: ""
-  # Used only with the corresponding bundled subchart disabled.
+  # Used only when existingSecret is empty and the corresponding bundled
+  # subchart is disabled.
   databaseUrl: ""
   redisUrl: ""
-  # Required when agent.enabled=true or agent.externalURL is non-empty.
+  # In direct-secret mode (existingSecret empty), required when agent.enabled=true
+  # or agent.externalURL is non-empty. In existingSecret mode, provide
+  # YINGCE_AGENT_TOKEN in that external Secret instead.
   # Upstream requires at least 32 characters; use openssl rand -hex 32.
   agentToken: ""
 
