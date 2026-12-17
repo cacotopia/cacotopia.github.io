@@ -367,17 +367,29 @@ capabilities:
 {{- $secrets := .Values.secrets -}}
 {{- $secretsValid := kindIs "map" $secrets -}}
 {{- $existing := "" -}}
+{{- $existingSecretMode := false -}}
 {{- $databaseURL := "" -}}
 {{- $redisURL := "" -}}
 {{- $agentToken := "" -}}
 {{- if not $secretsValid -}}
 {{- $problems = concat $problems (list "secrets must be a map") -}}
 {{- else -}}
-{{- $existing = get $secrets "existingSecret" | default "" -}}
+{{- $existingValue := get $secrets "existingSecret" -}}
+{{- if not (kindIs "string" $existingValue) -}}
+{{- $problems = concat $problems (list "secrets.existingSecret must be a string") -}}
+{{- else -}}
+{{- $existing = $existingValue -}}
+{{- if $existing -}}
+{{- $existingSecretMode = true -}}
+{{- if or (gt (len $existing) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $existing)) -}}
+{{- $problems = concat $problems (list "secrets.existingSecret must be a valid Kubernetes Secret name: lowercase RFC 1123 label of at most 63 characters") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- $databaseURL = get $secrets "databaseUrl" | default "" -}}
 {{- $redisURL = get $secrets "redisUrl" | default "" -}}
 {{- $agentToken = get $secrets "agentToken" | default "" -}}
-{{- if and $existing (or $databaseURL $redisURL $agentToken) -}}
+{{- if and $existingSecretMode (or $databaseURL $redisURL $agentToken) -}}
 {{- $problems = concat $problems (list "secrets.existingSecret and direct secrets.databaseUrl/redisUrl/agentToken are mutually exclusive; put values only in the external Secret") -}}
 {{- end -}}
 {{- end -}}
@@ -385,7 +397,7 @@ capabilities:
 {{- if $postgresqlValid -}}
 {{- if $postgresqlEnabled -}}
 {{- if $postgresqlAuthValid -}}
-{{- if not $existing -}}
+{{- if not $existingSecretMode -}}
 {{- $password := get $postgresqlAuth "password" | default "" -}}
 {{- if not $password -}}
 {{- $problems = concat $problems (list "postgresql.auth.password is required when the bundled PostgreSQL is enabled") -}}
@@ -408,12 +420,21 @@ capabilities:
 {{- if and $secretsValid $databaseURL -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl must be empty while postgresql.enabled=true; configure postgresql.auth instead") -}}
 {{- end -}}
-{{- if not $existing -}}
+{{- if not $existingSecretMode -}}
 {{- if ne (toString (get $globalPostgresqlAuth "password")) "" -}}
 {{- $problems = concat $problems (list "global.postgresql.auth.password is unsupported while the chart generates DATABASE_URL; unset it and use postgresql.auth.password, or disable postgresql.enabled and configure a complete external URL") -}}
 {{- end -}}
 {{- if ne (toString (get $globalPostgresqlAuth "postgresPassword")) "" -}}
 {{- $problems = concat $problems (list "global.postgresql.auth.postgresPassword is unsupported while the chart generates DATABASE_URL; unset it or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresqlAuth "username")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.auth.username is unsupported while the chart generates DATABASE_URL because it overrides the local username; unset it and use postgresql.auth.username, or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresqlAuth "database")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.auth.database is unsupported while the chart generates DATABASE_URL because it overrides the local database; unset it and use postgresql.auth.database, or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- if ne (toString (get $globalPostgresqlAuth "existingSecret")) "" -}}
+{{- $problems = concat $problems (list "global.postgresql.auth.existingSecret is unsupported while the chart generates DATABASE_URL; unset it and use postgresql.auth.password, or disable postgresql.enabled and configure a complete external URL with secrets.existingSecret or secrets.databaseUrl") -}}
 {{- end -}}
 {{- if ne (toString (get $globalPostgresql "fullnameOverride")) "" -}}
 {{- $problems = concat $problems (list "global.postgresql.fullnameOverride is unsupported while the chart generates DATABASE_URL because the Service host helper cannot model it; use local postgresql.fullnameOverride/nameOverride or postgresql.host") -}}
@@ -421,12 +442,16 @@ capabilities:
 {{- if ne (toString (get $globalPostgresqlServicePorts "postgresql")) "" -}}
 {{- $problems = concat $problems (list "global.postgresql.service.ports.postgresql is unsupported while the chart generates DATABASE_URL because the port helper cannot model it; use local postgresql.primary.service.ports.postgresql") -}}
 {{- end -}}
+{{- $postgresqlTLS := get $postgresql "tls" -}}
+{{- if and (kindIs "map" $postgresqlTLS) (get $postgresqlTLS "enabled") -}}
+{{- $problems = concat $problems (list "postgresql.tls.enabled=true is unsupported while the chart generates DATABASE_URL with sslmode=disable; disable bundled PostgreSQL TLS or disable postgresql.enabled and configure a complete external URL") -}}
+{{- end -}}
 {{- $postgresqlArchitecture := get $postgresql "architecture" -}}
 {{- if not (and (kindIs "string" $postgresqlArchitecture) (eq $postgresqlArchitecture "standalone")) -}}
 {{- $problems = concat $problems (list "non-standalone postgresql.architecture is unsupported while the chart generates DATABASE_URL; disable postgresql.enabled and use secrets.existingSecret or secrets.databaseUrl for the external PostgreSQL URL") -}}
 {{- end -}}
 {{- end -}}
-{{- else if and $secretsValid (not $existing) -}}
+{{- else if and $secretsValid (not $existingSecretMode) -}}
 {{- if not $databaseURL -}}
 {{- $problems = concat $problems (list "secrets.databaseUrl is required when postgresql.enabled=false and secrets.existingSecret is empty") -}}
 {{- else if not (kindIs "string" $databaseURL) -}}
@@ -444,7 +469,7 @@ capabilities:
 {{- if $redisValid -}}
 {{- if $redisEnabled -}}
 {{- if $redisAuthValid -}}
-{{- if not $existing -}}
+{{- if not $existingSecretMode -}}
 {{- $password := get $redisAuth "password" | default "" -}}
 {{- if not $password -}}
 {{- $problems = concat $problems (list "redis.auth.password is required when bundled Redis is enabled") -}}
@@ -462,9 +487,13 @@ capabilities:
 {{- if and $secretsValid $redisURL -}}
 {{- $problems = concat $problems (list "secrets.redisUrl must be empty while redis.enabled=true; configure redis.auth instead") -}}
 {{- end -}}
-{{- if not $existing -}}
+{{- if not $existingSecretMode -}}
 {{- if ne (toString (get $globalRedis "password")) "" -}}
 {{- $problems = concat $problems (list "global.redis.password is unsupported while the chart generates REDIS_URL; unset it and use redis.auth.password, or disable redis.enabled and configure a complete external URL") -}}
+{{- end -}}
+{{- $redisTLS := get $redis "tls" -}}
+{{- if and (kindIs "map" $redisTLS) (get $redisTLS "enabled") -}}
+{{- $problems = concat $problems (list "redis.tls.enabled=true is unsupported while the chart generates a plain redis:// REDIS_URL; disable bundled Redis TLS or disable redis.enabled and configure a complete external URL") -}}
 {{- end -}}
 {{- $redisArchitecture := get $redis "architecture" -}}
 {{- $redisSentinel := get $redis "sentinel" -}}
@@ -476,7 +505,7 @@ capabilities:
 {{- $problems = concat $problems (list "replication/Sentinel Redis is unsupported while the chart generates REDIS_URL; disable redis.enabled and use secrets.existingSecret or secrets.redisUrl for the external Redis URL") -}}
 {{- end -}}
 {{- end -}}
-{{- else if and $secretsValid (not $existing) -}}
+{{- else if and $secretsValid (not $existingSecretMode) -}}
 {{- if not $redisURL -}}
 {{- $problems = concat $problems (list "secrets.redisUrl is required when redis.enabled=false and secrets.existingSecret is empty") -}}
 {{- else if not (kindIs "string" $redisURL) -}}
@@ -491,7 +520,7 @@ capabilities:
 {{- end -}}
 {{- end -}}
 
-{{- if and $secretsValid (not $existing) $agentConfigured -}}
+{{- if and $secretsValid (not $existingSecretMode) $agentConfigured -}}
 {{- if not $agentToken -}}
 {{- $problems = concat $problems (list "secrets.agentToken is required when agent.enabled=true or agent.externalURL is set (openssl rand -hex 32)") -}}
 {{- else if not (kindIs "string" $agentToken) -}}
