@@ -919,7 +919,7 @@ helm template oac-test charts/open-ai-canvas \
   --show-only templates/serviceaccount.yaml \
   --show-only templates/pvc.yaml >oac-pvc-default.yaml
 grep -q 'kind: PersistentVolumeClaim' oac-pvc-default.yaml
-grep -q 'storage: 10Gi' oac-pvc-default.yaml
+grep -q 'storage: "10Gi"' oac-pvc-default.yaml
 helm template oac-test charts/open-ai-canvas \
   -f charts/open-ai-canvas/ci/test-values.yaml \
   --set persistence.data.enabled=false \
