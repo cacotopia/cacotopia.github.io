@@ -1,0 +1,426 @@
+# Open AI Canvas Helm Chart — Design Spec
+
+## 1. Background and sources
+
+Open AI Canvas (影策) is an AI film and short-drama creation platform. The upstream repository is <https://github.com/ddcat-ai/open-ai-canvas>. It has no Helm chart or Kubernetes manifests.
+
+This design is derived from the upstream `v1.9.2` release, its production Compose file, Dockerfiles, Nginx configuration, entrypoint scripts, environment example, and backend source. The chart follows the conventions of this repository, especially `langbot`, `omnara-ai`, and the optional Bitnami dependencies in `postiz-app`.
+
+The chart name is `open-ai-canvas`. It starts at version `0.1.0` and uses `appVersion: "1.9.2"`. Upstream's Git release is `v1.9.2`, but its publish workflow strips the leading `v` from image tags, so the default image tag is exactly `1.9.2`.
+
+## 2. Decisions
+
+1. **Production data topology:** PostgreSQL and Redis are the supported database/cache modes. They are installed through optional Bitnami subcharts by default and can be replaced by external services.
+2. **Agent included:** `yingce-agent` is enabled by default. It can be disabled, or the backend can use an external agent URL.
+3. **No shared web PVC:** an init container copies `/opt/canvas-release` from the web image into a backend-local `emptyDir`. The backend reads `/srv/web/index.html` without requiring RWX storage or same-node scheduling with Nginx.
+4. **One backend:** backend replica count is validated as exactly one in v1. `/data` contains local media, backups, and the settings key; the agent bridge also identifies one backend Pod.
+5. **Explicit migrations:** the backend starts with `CANVAS_AUTO_MIGRATE=false`. A per-revision Job runs `migrate-schema up`, and an init container runs `migrate-schema verify` until the schema is current.
+6. **Secrets fail fast:** directly supplied database URLs, Redis URLs, and agent tokens are required in the applicable modes unless `secrets.existingSecret` is set. The chart does not generate credentials with non-idempotent random functions.
+7. **Cluster-internal backend:** only the web Service is normally exposed. Ingress is optional and disabled by default.
+8. **No host integration:** the host updater socket, Docker socket, hostPath mounts, privileged containers, and host networking are not used.
+
+## 3. Values interface
+
+The following is the intended public values surface. Defaults shown as empty strings mean that the chart either omits the environment variable or derives it as described below.
+
+```yaml
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+
+images:
+  pullPolicy: IfNotPresent
+  web:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-web
+    tag: ""
+  backend:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-backend
+    tag: ""
+  agent:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-yingce-agent
+    tag: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+config:
+  publicBaseURL: ""
+  corsOrigins: "http://localhost:3000"
+  registrationEnabled: false
+  allowPrivateUpstreams: false
+  allowedPrivateUpstreamHosts: ""
+  mcpAllowedPrivateHosts: ""
+  providerPluginsEnabled: false
+  whisperBaseURL: ""
+  ffmpegPath: ""
+  workerConcurrency: 3
+  channelConcurrency: 3
+  shutdownTimeout: "10m"
+  logLevel: "info"
+  logFormat: "text"
+
+secrets:
+  # When set, no chart-managed Secret is rendered. This Secret must contain
+  # DATABASE_URL, REDIS_URL, and YINGCE_AGENT_TOKEN as applicable.
+  existingSecret: ""
+  # Used when postgresql.enabled=false and existingSecret is empty.
+  databaseUrl: ""
+  # Used when redis.enabled=false and existingSecret is empty.
+  redisUrl: ""
+  # Used by the in-cluster agent, or by backend when an external agent is used.
+  agentToken: ""
+
+postgresql:
+  enabled: true
+  architecture: standalone
+  auth:
+    database: open_ai_canvas
+    username: open_ai_canvas
+    password: ""
+  primary:
+    persistence:
+      enabled: true
+      size: 8Gi
+  service:
+    ports:
+      postgresql: 5432
+
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    password: ""
+  commonConfiguration: |
+    appendonly yes
+    save ""
+  master:
+    persistence:
+      enabled: true
+      size: 8Gi
+    service:
+      ports:
+        redis: 6379
+
+persistence:
+  data:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+
+migrate:
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  # Null omits ttlSecondsAfterFinished, retaining each revision's Job.
+  ttlSecondsAfterFinished: null
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+web:
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    nodePort: null
+    annotations: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  extraEnv: []
+
+backend:
+  # Must remain exactly 1 in v1.
+  replicaCount: 1
+  terminationGracePeriodSeconds: 660
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  extraEnv: []
+  extraEnvFrom: []
+
+agent:
+  enabled: true
+  replicaCount: 1
+  # Only used when enabled=false. Must be a base URL reachable by backend.
+  externalURL: ""
+  # Empty uses the backend Pod IP through the downward API.
+  bridgeHost: ""
+  maxSessions: 8
+  sessionCap: 8
+  nodeMemoryMB: 512
+  maxQueue: 64
+  queueTimeoutSeconds: 60
+  bodyTimeoutSeconds: 30
+  killGraceSeconds: 5
+  orphanTTLSeconds: 86400
+  tmpfs:
+    sizeLimit: 512Mi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  extraEnv: []
+
+# Applied to web, backend, agent, migration, and the backend wait container.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+  hosts: []
+  tls: []
+```
+
+Each image's empty `tag` falls back to `.Chart.AppVersion`. Scheduling uses only the global `nodeSelector`, `tolerations`, and `affinity` values above; v1 does not duplicate those settings per component.
+
+`backend.extraEnv` and `backend.extraEnvFrom` are appended after managed environment entries so operators can supply OIDC, object storage, proxy, and other advanced settings. `web.extraEnv` and `agent.extraEnv` cover their smaller configuration surfaces. There is no separate OIDC values block.
+
+## 4. Resource design
+
+### 4.1 Names and labels
+
+Use the standard `name`, `fullname`, `chart`, `labels`, and `selectorLabels` helpers. Component labels are added to selectors. The rendered parent fullname must not exceed 48 characters, leaving room for derived Service and Job names within Kubernetes' 63-character label limit.
+
+The ServiceAccount is created by default, automounts no API token, and can be replaced with `serviceAccount.name`.
+
+### 4.2 ConfigMap and Secret
+
+The ConfigMap contains only non-sensitive values:
+
+- `CANVAS_REGISTRATION_ENABLED`
+- `CANVAS_ALLOW_PRIVATE_UPSTREAMS`
+- `CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS`
+- `CANVAS_MCP_ALLOWED_PRIVATE_HOSTS`
+- `CANVAS_CORS_ORIGINS`
+- `CANVAS_PUBLIC_BASE_URL` when non-empty
+- `ENABLE_PROVIDER_PLUGINS`
+- `CANVAS_WHISPER_BASE_URL` when non-empty
+- `CANVAS_FFMPEG_PATH` when non-empty
+- `CANVAS_WORKER_CONCURRENCY`
+- `CANVAS_CHANNEL_CONCURRENCY`
+- `CANVAS_SHUTDOWN_TIMEOUT`
+- `CANVAS_LOG_LEVEL`
+- `CANVAS_LOG_FORMAT`
+
+The Secret contains `DATABASE_URL`, `REDIS_URL`, and `YINGCE_AGENT_TOKEN` when applicable. It is not rendered when `secrets.existingSecret` is set.
+
+For bundled PostgreSQL, the URL has the form:
+
+```text
+postgresql://<escaped user>:<escaped password>@<host>:<port>/<escaped database>?sslmode=disable
+```
+
+For bundled Redis, the URL has the form:
+
+```text
+redis://:<escaped password>@<host>:<port>/0
+```
+
+User, password, and database path components are URL-escaped. The helper converts query escaping's `+` representation of spaces to `%20` so credentials containing spaces round-trip correctly. CI includes a reserved-character password render check.
+
+The bundled PostgreSQL host follows the subchart's `nameOverride`/`fullnameOverride` naming behavior: `<release>-postgresql` by default. Redis uses the corresponding master host, `<release>-redis-master` by default. Service ports come from the subchart values shown above. External URLs are used verbatim and may include their own TLS and database parameters.
+
+### 4.3 Persistent data
+
+`persistence.data.enabled=true` creates `<fullname>-data` unless `existingClaim` is set. The default access mode is `ReadWriteOnce`. If `enabled=false`, the backend uses an `emptyDir` mounted at `/data`; this is explicitly ephemeral and is suitable only for testing.
+
+The backend Pod uses `Recreate`, `terminationGracePeriodSeconds: 660`, and `CANVAS_SHUTDOWN_TIMEOUT=10m` by default. Its pod security context sets `runAsNonRoot: true`, `fsGroup: 1000`, and `seccompProfile.type: RuntimeDefault`; the container sets `allowPrivilegeEscalation: false` and drops all Linux capabilities. The image already runs as its unprivileged `app` user, and `fsGroup` allows that user to write a freshly mounted volume. `readOnlyRootFilesystem` is not enabled for backend in v1 because upstream does not document all of its write paths.
+
+### 4.4 Web Deployment and Service
+
+The web container listens on port 3000 and uses the upstream image and entrypoint. It has a regular ClusterIP Service named `<fullname>-web`; its type may be `ClusterIP`, `NodePort`, or `LoadBalancer`. An optional explicit `nodePort` is supported for NodePort.
+
+Two startup adaptations are required:
+
+1. Replace every literal `http://backend:8080` upstream occurrence in `/etc/nginx/conf.d/default.conf` with `http://<fullname>-backend:8080` before Nginx starts. This preserves all upstream proxy, WebSocket, SSE, caching, and SPA behavior without copying the entire Nginx configuration into the chart.
+2. Remove only the stale `${CANVAS_WEB_HTML_DIR:-/usr/share/nginx/html}/.canvas-publish-lock` directory at container start. Each web Pod has a private container filesystem and no shared web volume, so no other publisher can hold that lock concurrently. Then execute `/usr/local/bin/canvas-web-entrypoint`.
+
+The command uses `/bin/sh`, which is present in the Nginx Alpine image. Backend Service hostnames are DNS labels and are inserted by Helm, not accepted as shell input.
+
+Readiness, liveness, and startup probes use HTTP `GET /` on port 3000. This also keeps web out of ready endpoints until the backend can serve the proxied homepage. Startup uses period 5 seconds and failure threshold 30; readiness and liveness use period 10 seconds and failure threshold 3.
+
+### 4.5 Backend Deployment and Service
+
+The backend listens on 8080 and has a ClusterIP Service named `<fullname>-backend`. The Service is used by Nginx and does not expose the agent bridge's ephemeral port.
+
+Managed environment includes:
+
+- `CANVAS_DATABASE_DRIVER=postgres`
+- `CANVAS_AUTO_MIGRATE=false`
+- `CANVAS_BACKEND_DATA_DIR=/data`
+- `CANVAS_BACKEND_ADDR=:8080`
+- `CANVAS_WEB_INDEX_PATH=/srv/web/index.html`
+- `GIN_MODE=release`
+- `YINGCE_AGENT_URL` when an in-cluster or external agent is configured
+- `YINGCE_AGENT_BRIDGE_HOST` when an agent is configured
+
+A `POD_IP` environment variable is populated with `status.podIP`. When `agent.bridgeHost` is empty and an agent is configured, `YINGCE_AGENT_BRIDGE_HOST` uses Kubernetes environment expansion as `$(POD_IP)`. The backend starts its bridge on an ephemeral port on all interfaces; the agent reaches that port directly on the Pod IP. A Service ClusterIP would not work because the bridge port is not fixed or declared.
+
+The `publish-web-assets` init container uses the backend Pod's shared `emptyDir` mounted at `/srv/web`. It runs:
+
+```sh
+cp -R /opt/canvas-release/. /srv/web/
+```
+
+using the web image with its entrypoint overridden. The backend mounts the same volume read-only.
+
+The `wait-for-migration` init container uses the backend image, receives only database configuration, and repeatedly runs `migrate-schema verify` until it succeeds, sleeping five seconds between attempts. It has no `/data` PVC mount. The main backend container starts only after verification succeeds.
+
+Probes use:
+
+- startup: `/api/health/startup`, period 5 seconds, failure threshold 60;
+- liveness: `/api/health/live`, period 10 seconds, failure threshold 3;
+- readiness: `/api/health/ready`, period 10 seconds, failure threshold 3.
+
+All use port 8080. A ConfigMap checksum and Secret checksum roll the Deployment when configuration changes.
+
+### 4.6 Agent Deployment and Service
+
+The agent listens on 8081 and has a ClusterIP Service named `<fullname>-agent`. It uses `Recreate` and exactly one replica. The token is passed by `secretKeyRef` to both agent and backend rather than exposing all database secrets to the agent.
+
+The upstream setting is `MAX_CONCURRENT_SESSIONS`, not `YINGCE_AGENT_MAX_SESSIONS`. Render it and the other queue/session settings from the values above. `NODE_MAX_OLD_SPACE_SIZE` receives `agent.nodeMemoryMB`.
+
+The agent has:
+
+- `readOnlyRootFilesystem: true`
+- `allowPrivilegeEscalation: false`
+- all capabilities dropped
+- a memory-backed `emptyDir` mounted at `/tmp`, with `sizeLimit` from `agent.tmpfs.sizeLimit`
+
+Kubernetes `emptyDir` cannot express the Compose tmpfs `noexec` or `nosuid` mount options. The design therefore claims only a memory-backed, size-limited `/tmp`; it does not claim those mount flags. No Docker socket or hostPath is mounted.
+
+Startup uses `GET /healthz` with period 5 seconds and failure threshold 30; readiness and liveness use the same path with period 10 seconds and failure threshold 3 on port 8081.
+
+If `agent.enabled=false` and `agent.externalURL` is empty, the chart omits both `YINGCE_AGENT_URL` and `YINGCE_AGENT_BRIDGE_HOST`; the backend uses its embedded runtime. If `externalURL` is set, the chart configures that URL and still requires a token. An external agent must be able to reach the backend Pod IP and ephemeral bridge port; `agent.bridgeHost` can override the advertised host when the cluster network requires a different address.
+
+### 4.7 Migration Job
+
+Each release revision gets a Job named `<fullname>-migrate-<release revision>`, so changing the image or migration settings produces a new Job rather than modifying an existing Job's immutable Pod template. It uses the backend image with:
+
+```yaml
+command: ["migrate-schema"]
+args: ["up"]
+```
+
+It receives only `CANVAS_DATABASE_DRIVER=postgres` and `DATABASE_URL`, plus its resource, scheduling, and security settings. `backoffLimit` and `activeDeadlineSeconds` bound retries. There is no Helm hook-delete policy and no default TTL: successful and failed Jobs remain visible until deleted or the release is uninstalled. Setting `ttlSecondsAfterFinished` enables Kubernetes TTL cleanup when explicitly desired.
+
+The Job does not mount `/data`. Database startup races are handled by Job retries and the backend's schema-verification wait.
+
+### 4.8 Ingress and NOTES
+
+Ingress follows the LangBot shape: `hosts` is a list of hostname strings, each receiving `/` with `Prefix` path type and pointing at the web Service port 3000. `className`, `annotations`, and `tls` pass through values. An empty className is omitted.
+
+`NOTES.txt` prints the release-specific web URL or Service instructions, Ingress hosts, and the production checklist for changing secrets, setting `config.publicBaseURL` and CORS, and backing up `/data`. It never prints secret values.
+
+## 5. Render-time validation
+
+Validation aggregates all detected problems and fails rendering with actionable messages. It must use type guards before ranging or indexing user-supplied maps and lists so malformed values produce validation errors rather than template panics.
+
+Rules:
+
+1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 48 characters.
+2. `backend.replicaCount` is exactly 1.
+3. `web.replicaCount` is a positive integer.
+4. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
+5. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
+6. `ingress.enabled=true` requires a non-empty `ingress.hosts` list of non-empty strings. Null or a non-list fails cleanly.
+7. `persistence.data.accessMode` is non-empty and is not `ReadOnlyMany`.
+8. When `secrets.existingSecret` is empty:
+   - bundled PostgreSQL requires a non-empty `postgresql.auth.password`;
+   - external PostgreSQL requires a non-empty `secrets.databaseUrl` beginning with `postgres://` or `postgresql://`;
+   - bundled Redis requires a non-empty `redis.auth.password`;
+   - external Redis requires a non-empty `secrets.redisUrl` beginning with `redis://` or `rediss://`;
+   - an in-cluster or external agent requires `secrets.agentToken` of at least 32 characters.
+9. `REPLACE_ME` and `CHANGE-ME` placeholders in directly supplied credentials and agent tokens are rejected.
+10. Setting both `secrets.existingSecret` and any direct `secrets.databaseUrl`, `secrets.redisUrl`, or `secrets.agentToken` is rejected as ambiguous.
+11. `secrets.databaseUrl` is rejected while `postgresql.enabled=true`, and `secrets.redisUrl` is rejected while `redis.enabled=true`; those modes use their subchart auth values.
+12. `agent.externalURL` must be empty when `agent.enabled=true`; use the in-cluster Service in that mode.
+
+When `secrets.existingSecret` is set, the chart does not inspect or validate the external Secret's contents because it does not use `lookup`. The external Secret owner is responsible for the required keys, and the operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication.
+
+## 6. Dependencies
+
+`Chart.yaml` declares:
+
+```yaml
+dependencies:
+  - name: postgresql
+    version: 16.7.27
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: 20.13.4
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+```
+
+PostgreSQL `16.7.27` carries appVersion `17.6.0`; Redis `20.13.4` carries appVersion `7.4.3`. `Chart.lock` is generated with `helm dependency update` and committed. Downloaded dependency archives under `charts/open-ai-canvas/charts/` remain ignored.
+
+The pinned subcharts expose image repository and tag values. They remain overridable for private registries or corrected Bitnami tags. This work environment has no Kubernetes cluster and could not verify Docker Hub image availability; CI validates chart rendering and resource schemas, not image pulls or runtime behavior.
+
+## 7. Documentation and verification
+
+`README.md` includes:
+
+- prerequisites and Kubernetes version;
+- required credentials and a quick-start values file using generated secrets;
+- bundled versus external PostgreSQL/Redis configuration and required Secret keys;
+- in-cluster, disabled, and external agent behavior, including the external bridge-network requirement;
+- public URL/CORS and OIDC-through-`extraEnv` examples;
+- Ingress examples for large uploads, WebSockets, SSE buffering/timeouts, and TLS;
+- persistence, `fsGroup`, backup of `/data`, and the single-backend limitation;
+- migration and upgrade behavior, including retained revision Jobs;
+- image/dependency mirror overrides and the verified scope of testing.
+
+`ci/test-values.yaml` enables the bundled databases, agent, persistence, Ingress, and an explicit NodePort. It contains only dummy CI credentials and a 64-character dummy agent token.
+
+Verification commands and expected results:
+
+1. `helm dependency update charts/open-ai-canvas` succeeds.
+2. `helm lint charts/open-ai-canvas` succeeds with CI values.
+3. `helm template --kube-version 1.32.0 open-ai-canvas-ci charts/open-ai-canvas -f charts/open-ai-canvas/ci/test-values.yaml` renders successfully.
+4. The same rendered stream passes `kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary` with zero invalid resources.
+5. Rendering with both subcharts disabled and `secrets.existingSecret` set succeeds; rendering with `agent.enabled=false` and an external URL also succeeds.
+6. Negative probes fail with the intended message for a missing agent token, missing external database URL, two backend replicas, an invalid nodePort, null Ingress hosts, and placeholder credentials.
+7. A reserved-character database password renders a parseable percent-encoded `DATABASE_URL`.
+8. Secret inspection confirms that `DATABASE_URL`, `REDIS_URL`, and `YINGCE_AGENT_TOKEN` appear only in Secret resources or secretKeyRef entries, never in the ConfigMap.
+9. `python scripts/generate_index_html.py` is run; any landing-page change is committed, and `python scripts/generate_index_html.py --check` passes.
+
+No live-cluster install, database migration, container pull, or browser end-to-end test is claimed.
+
+## 8. Non-goals
+
+The following are intentionally outside v1:
+
+- SQLite deployments and migration from SQLite to PostgreSQL;
+- host updater installation or updater-socket mounting;
+- horizontal backend scaling or shared local-media storage coordination;
+- backup CronJobs, restore automation, and PostgreSQL/Redis cluster topologies;
+- NetworkPolicies, ServiceMonitor, PodDisruptionBudgets, and HPA;
+- dedicated OIDC, OSS, COS, or payment-plugin values blocks;
+- object-storage-specific IAM templates;
+- copying or vendoring the full upstream Nginx configuration;
+- support for multiple backend replicas behind one ephemeral agent bridge.
+
+Advanced upstream settings remain available through `extraEnv` and `extraEnvFrom` without expanding the chart's bespoke values contract.
