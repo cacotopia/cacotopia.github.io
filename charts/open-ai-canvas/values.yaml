@@ -110,7 +110,9 @@ persistence:
 migrate:
   backoffLimit: 3
   activeDeadlineSeconds: 1800
-  # null retains completed/failed Jobs with no Kubernetes TTL cleanup.
+  # null disables Kubernetes TTL cleanup; the current Job remains inspectable
+  # after completion/failure unless deleted. Later upgrades/uninstall may remove
+  # it; export logs before upgrading if long-term retention is needed.
   ttlSecondsAfterFinished: null
   resources:
     requests:

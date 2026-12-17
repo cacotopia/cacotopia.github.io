@@ -14,7 +14,7 @@ The chart name is `open-ai-canvas`. It starts at version `0.1.0` and uses `appVe
 2. **Agent included:** `yingce-agent` is enabled by default. It can be disabled, or the backend can use an external agent URL.
 3. **No shared web PVC:** an init container copies `/opt/canvas-release` from the web image into a backend-local `emptyDir`. The backend reads `/srv/web/index.html` without requiring RWX storage or same-node scheduling with Nginx.
 4. **One backend:** backend replica count is validated as exactly one in v1. `/data` contains local media, backups, and the settings key; the agent bridge also identifies one backend Pod.
-5. **Explicit migrations:** the backend starts with `CANVAS_AUTO_MIGRATE=false`. A per-revision Job runs `migrate-schema up`, and an init container runs `migrate-schema verify` until the schema is current.
+5. **Explicit migrations:** the backend starts with `CANVAS_AUTO_MIGRATE=false`. A content-hash-named Job waits for database reachability and then runs `migrate-schema up`; the backend's migration-wait init container runs `migrate-schema verify` until the schema is current.
 6. **Secrets fail fast:** directly supplied database URLs, Redis URLs, and agent tokens are required in the applicable modes unless `secrets.existingSecret` is set. The chart does not generate credentials with non-idempotent random functions.
 7. **Cluster-internal backend:** only the web Service is normally exposed. Ingress is optional and disabled by default.
 8. **No host integration:** the host updater socket, Docker socket, hostPath mounts, privileged containers, and host networking are not used.
@@ -118,7 +118,8 @@ persistence:
 migrate:
   backoffLimit: 3
   activeDeadlineSeconds: 1800
-  # Null omits ttlSecondsAfterFinished, retaining each revision's Job.
+  # Null omits ttlSecondsAfterFinished; the current Job remains inspectable
+  # until deleted, TTL-cleaned, or removed by a later upgrade/uninstall.
   ttlSecondsAfterFinished: null
   resources:
     requests:
@@ -204,7 +205,7 @@ Each image's empty `tag` falls back to `.Chart.AppVersion`. Scheduling uses only
 
 ### 4.1 Names and labels
 
-Use the standard `name`, `fullname`, `chart`, `labels`, and `selectorLabels` helpers. Component labels are added to selectors. The rendered parent fullname must not exceed 40 characters, leaving room for derived Service names and a 10-digit release revision in `<fullname>-migrate-<revision>` within Kubernetes' 63-character label limit.
+Use the standard `name`, `fullname`, `chart`, `labels`, and `selectorLabels` helpers. Component labels are added to selectors. The rendered parent fullname must not exceed 40 characters, leaving room for derived Service names and the 10-character hash in `<fullname>-migrate-<hash>` within Kubernetes' 63-character name limit.
 
 The ServiceAccount is created by default, automounts no API token, and can be replaced with `serviceAccount.name`.
 
@@ -320,16 +321,18 @@ If `agent.enabled=false` and `agent.externalURL` is empty, the chart omits both 
 
 ### 4.7 Migration Job
 
-Each release revision gets a Job named `<fullname>-migrate-<release revision>`, so changing the image or migration settings produces a new Job rather than modifying an existing Job's immutable Pod template. It uses the backend image with:
+The Job is named `<fullname>-migrate-<10 lowercase hex characters>`. The hash is derived with SHA-256 from a YAML seed containing the release revision, chart version, backend image, image pull policy, `migrate` values, ServiceAccount name, image pull Secrets, scheduling values, and the `DATABASE_URL` Secret reference. Only the `secretKeyRef` is hashed, never the raw URL or password. Repeated renders are stable, while changing the backend image or migration settings changes the name and avoids updating a Job's immutable Pod template. With the fullname capped at 40 characters, the Job name is at most 59 characters.
+
+A `wait-for-database` init container runs before the main migration container. It uses the same backend image and pull policy, runs `/bin/sh -ec`, and repeatedly executes `migrate-schema status` until PostgreSQL is reachable, sleeping five seconds between attempts. The main container then runs:
 
 ```yaml
 command: ["migrate-schema"]
 args: ["up"]
 ```
 
-It receives only `CANVAS_DATABASE_DRIVER=postgres` and `DATABASE_URL`, plus its resource, scheduling, and security settings. `backoffLimit` and `activeDeadlineSeconds` bound retries. There is no Helm hook-delete policy and no default TTL: successful and failed Jobs remain visible until deleted or the release is uninstalled. Setting `ttlSecondsAfterFinished` enables Kubernetes TTL cleanup when explicitly desired.
+Both containers receive only `CANVAS_DATABASE_DRIVER=postgres` and `DATABASE_URL`, plus the migration resource and container-security settings; the Pod also receives scheduling and Pod-security settings. `activeDeadlineSeconds` bounds both database waiting and migration, while `backoffLimit` bounds migration retries. Waiting for an unavailable database therefore does not consume `up` attempts. The Job does not mount `/data`.
 
-The Job does not mount `/data`. Database startup races are handled by Job retries and the backend's schema-verification wait.
+There is no Helm hook-delete policy and no default TTL. With null TTL, Kubernetes does not clean up the current finished Job: it remains inspectable after completion or failure unless deleted or TTL-cleaned. A later ordinary Helm upgrade can delete an old hash-named Job that is absent from the new manifest, and uninstall deletes release resources, so retention across upgrades is not guaranteed. Export Job logs before a later upgrade if long-term retention is needed. Setting `ttlSecondsAfterFinished` enables Kubernetes TTL cleanup when explicitly desired.
 
 ### 4.8 Ingress and NOTES
 
@@ -344,7 +347,7 @@ Validation aggregates all detected problems and fails rendering with actionable 
 Rules:
 
 1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters. `oac.name` and `.Release.Name` are independently validated as Kubernetes label values (at most 63 characters, alphanumeric or `-`, `_`, `.`, beginning and ending with alphanumeric).
-2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, and `persistence.data` must be maps when present. Non-map values produce an aggregated type error and nested checks are skipped safely.
+2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, `persistence.data`, and `migrate` must be maps when present. Non-map values produce an aggregated type error and nested checks are skipped safely.
 3. `backend.replicaCount` is exactly 1.
 4. `web.replicaCount` is a positive integer.
 5. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
@@ -363,6 +366,7 @@ Rules:
 13. `agent.externalURL` must be empty when `agent.enabled=true`. When it is non-empty with `agent.enabled=false`, it must be an absolute `http` or `https` URL with a host.
 14. `secrets.existingSecret` must be a string; non-string values fail validation and cannot suppress direct-secret checks.
 15. While the chart generates bundled database URLs (`secrets.existingSecret` empty), configurations whose actual subchart credentials or endpoints cannot be inferred are rejected with directions to supply a complete external URL instead: PostgreSQL/Redis `auth.existingSecret`, global PostgreSQL auth username/database/password/existingSecret/name/port overrides, global Redis password, Redis `auth.enabled=false`, PostgreSQL/Redis TLS, PostgreSQL replication, and Redis replication or Sentinel. Local subchart `nameOverride`/`fullnameOverride` and the explicit `host` overrides remain supported.
+16. `migrate.backoffLimit` must be an integer greater than or equal to 0; `migrate.activeDeadlineSeconds` must be an integer greater than 0; and `migrate.ttlSecondsAfterFinished` must be null or an integer greater than or equal to 0.
 
 When `secrets.existingSecret` is set, the chart does not inspect or validate the external Secret's contents because it does not use `lookup`. The external Secret owner is responsible for the required keys, and the operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication.
 
@@ -397,7 +401,7 @@ The pinned subcharts expose image repository and tag values. They remain overrid
 - public URL/CORS and OIDC-through-`extraEnv` examples;
 - Ingress examples for large uploads, WebSockets, SSE buffering/timeouts, and TLS;
 - persistence, `fsGroup`, backup of `/data`, and the single-backend limitation;
-- migration and upgrade behavior, including retained revision Jobs;
+- migration and upgrade behavior, including Job readiness, naming, inspection, and retention;
 - image/dependency mirror overrides and the verified scope of testing.
 
 `ci/test-values.yaml` enables the bundled databases, agent, persistence, Ingress, and an explicit NodePort. It contains only dummy CI credentials and a 64-character dummy agent token.

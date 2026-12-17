@@ -4,7 +4,7 @@
 
 **Goal:** Add a production-oriented `open-ai-canvas` Helm chart with web, backend, agent, schema migrations, persistent data, and optional PostgreSQL/Redis subcharts.
 
-**Architecture:** Separate Deployments expose only Nginx web publicly. A per-revision migration Job and backend verification init container manage PostgreSQL schema state; the backend gets frontend assets through a Pod-local `emptyDir` and reaches the agent bridge through its Pod IP. Optional Bitnami dependencies are enabled by default and can be replaced by external connection URLs.
+**Architecture:** Separate Deployments expose only Nginx web publicly. A content-hash-named migration Job with a database-readiness init container and a backend verification init container manage PostgreSQL schema state; the backend gets frontend assets through a Pod-local `emptyDir` and reaches the agent bridge through its Pod IP. Optional Bitnami dependencies are enabled by default and can be replaced by external connection URLs.
 
 **Tech Stack:** Helm 3 templates, Kubernetes 1.27+ APIs, GHCR Open AI Canvas `1.9.2` images, Bitnami PostgreSQL 16.7.27 / Redis 20.13.4, kubeconform.
 
@@ -28,7 +28,7 @@
 - `charts/open-ai-canvas/templates/web-deployment.yaml`, `web-service.yaml` — Nginx publication and proxy adaptation.
 - `charts/open-ai-canvas/templates/backend-deployment.yaml`, `backend-service.yaml` — backend plus asset-copy and migration-wait init containers.
 - `charts/open-ai-canvas/templates/agent-deployment.yaml`, `agent-service.yaml` — remote Node runtime.
-- `charts/open-ai-canvas/templates/migrate-job.yaml` — per-revision schema migration.
+- `charts/open-ai-canvas/templates/migrate-job.yaml` — content-hash-named schema migration with database readiness wait.
 - `charts/open-ai-canvas/templates/ingress.yaml`, `NOTES.txt` — optional external exposure and install guidance.
 - `charts/open-ai-canvas/README.md` — operations and values documentation.
 - `index.html` and generated landing-page assets — only if `scripts/generate_index_html.py` changes them for the new chart.
@@ -230,7 +230,8 @@ persistence:
 migrate:
   backoffLimit: 3
   activeDeadlineSeconds: 1800
-  # null retains completed/failed Jobs with no Kubernetes TTL cleanup.
+  # null disables Kubernetes TTL cleanup; the current Job remains inspectable
+  # until deleted, TTL-cleaned, or removed by a later upgrade/uninstall.
   ttlSecondsAfterFinished: null
   resources:
     requests:
@@ -1336,6 +1337,8 @@ git commit -m "feat(open-ai-canvas): add backend deployment and service"
 **Files:**
 - Create: `charts/open-ai-canvas/templates/migrate-job.yaml`
 
+> **Review amendment (2026-12-17):** The initial revision-based name and single-container snippet below are retained as implementation history. The reviewed implementation instead uses `oac.migrationJobName` in `_helpers.tpl`, producing `<fullname>-migrate-<10 lowercase hex>` from the documented deterministic SHA-256 seed, and places a `wait-for-database` init container before `migrate-schema up`. It also validates `migrate` types and numeric bounds and guards rendering when `migrate` is null. See design §4.7 and validation rule 16 for current expectations.
+
 - [ ] **Step 1: Write the per-revision Job**
 
 Create `charts/open-ai-canvas/templates/migrate-job.yaml` with:
@@ -1671,9 +1674,9 @@ Before exposing the instance publicly:
   3. Back up the backend /data volume; it contains media, backups and the settings key.
   4. Review private-upstream and MCP host allowlists for your network.
 
-Schema migrations run in Job {{ include "oac.fullname" . }}-migrate-{{ .Release.Revision }}.
+Schema migrations run in Job {{ include "oac.migrationJobName" . }}.
 Check it with:
-  kubectl get job {{ include "oac.fullname" . }}-migrate-{{ .Release.Revision }} -n {{ .Release.Namespace }}
+  kubectl get job {{ include "oac.migrationJobName" . }} -n {{ .Release.Namespace }}
 
 This chart does not print configured credentials.
 ```
@@ -1919,9 +1922,9 @@ PostgreSQL and Redis persistence are controlled by `postgresql.primary.persisten
 
 ## Migrations and upgrades
 
-The backend starts with `CANVAS_AUTO_MIGRATE=false`. Job `<fullname>-migrate-<release revision>` runs `migrate-schema up`, and an init container runs `migrate-schema verify` until the schema is current.
+The backend starts with `CANVAS_AUTO_MIGRATE=false`. Job `<fullname>-migrate-<10 lowercase hex characters>` runs `migrate-schema up` after a `wait-for-database` init container runs `migrate-schema status` until PostgreSQL is reachable; the backend's `wait-for-migration` init container then runs `migrate-schema verify` until the schema is current.
 
-Jobs are retained by default so failed migrations remain inspectable. Set:
+With null TTL, the current Job remains inspectable after completion or failure unless deleted or TTL-cleaned. It is not guaranteed to remain across a later ordinary Helm upgrade, because Helm can delete the old hash-named Job absent from the new manifest; uninstall also deletes release resources. Export Job logs before a later upgrade if long-term retention is needed. Set:
 
 ```yaml
 migrate:

@@ -127,6 +127,24 @@ imagePullSecrets:
       key: DATABASE_URL
 {{- end -}}
 
+{{- define "oac.migrationJobName" -}}
+{{- $seed := dict
+  "releaseRevision" .Release.Revision
+  "chartVersion" .Chart.Version
+  "backendImage" (include "oac.image" (dict "root" . "component" "backend"))
+  "imagePullPolicy" .Values.images.pullPolicy
+  "migrate" .Values.migrate
+  "serviceAccountName" (include "oac.serviceAccountName" .)
+  "imagePullSecrets" .Values.imagePullSecrets
+  "nodeSelector" .Values.nodeSelector
+  "tolerations" .Values.tolerations
+  "affinity" .Values.affinity
+  "databaseEnv" (include "oac.databaseEnv" .)
+-}}
+{{- $hash := toYaml $seed | sha256sum | trunc 10 -}}
+{{- printf "%s-migrate-%s" (include "oac.fullname" .) $hash -}}
+{{- end -}}
+
 {{- define "oac.redisEnv" -}}
 - name: REDIS_URL
   valueFrom:
@@ -323,6 +341,32 @@ capabilities:
 {{- $problems = concat $problems (list "persistence.data.accessMode must be non-empty") -}}
 {{- else if and (eq $accessMode "ReadOnlyMany") (get $data "enabled") (not (get $data "existingClaim")) -}}
 {{- $problems = concat $problems (list "persistence.data.accessMode cannot be ReadOnlyMany when this chart creates the data PVC because backend writes to /data; disable persistence.data or set existingClaim to use an existing claim") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- $migrate := .Values.migrate -}}
+{{- if not (kindIs "map" $migrate) -}}
+{{- $problems = concat $problems (list "migrate must be a map") -}}
+{{- else -}}
+{{- $backoffLimit := get $migrate "backoffLimit" -}}
+{{- if not (include "oac.isInteger" $backoffLimit) -}}
+{{- $problems = concat $problems (list "migrate.backoffLimit must be an integer greater than or equal to 0") -}}
+{{- else if lt (int $backoffLimit) 0 -}}
+{{- $problems = concat $problems (list "migrate.backoffLimit must be an integer greater than or equal to 0") -}}
+{{- end -}}
+{{- $activeDeadline := get $migrate "activeDeadlineSeconds" -}}
+{{- if not (include "oac.isInteger" $activeDeadline) -}}
+{{- $problems = concat $problems (list "migrate.activeDeadlineSeconds must be an integer greater than 0") -}}
+{{- else if le (int $activeDeadline) 0 -}}
+{{- $problems = concat $problems (list "migrate.activeDeadlineSeconds must be an integer greater than 0") -}}
+{{- end -}}
+{{- $ttl := get $migrate "ttlSecondsAfterFinished" -}}
+{{- if not (kindIs "invalid" $ttl) -}}
+{{- if not (include "oac.isInteger" $ttl) -}}
+{{- $problems = concat $problems (list "migrate.ttlSecondsAfterFinished must be null or an integer greater than or equal to 0") -}}
+{{- else if lt (int $ttl) 0 -}}
+{{- $problems = concat $problems (list "migrate.ttlSecondsAfterFinished must be null or an integer greater than or equal to 0") -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
