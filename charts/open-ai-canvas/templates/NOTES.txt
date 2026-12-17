@@ -24,7 +24,7 @@ The web Service is LoadBalancer. Discover its address with:
 Forward the web port to your workstation:
   kubectl port-forward svc/{{ include "oac.fullname" . }}-web 3000:3000 -n {{ .Release.Namespace }}
 Then open http://127.0.0.1:3000
-{{- end }}
+{{- end -}}
 
 Before exposing the instance publicly:
   1. Set config.publicBaseURL and config.corsOrigins to the exact HTTPS origin.

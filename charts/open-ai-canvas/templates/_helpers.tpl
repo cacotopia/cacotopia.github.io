@@ -418,7 +418,7 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- else -}}
 {{- range $hostIndex, $host := $tlsHosts -}}
 {{- if not (include "oac.validIngressHost" $host) -}}
-{{- $problems = concat $problems (list (printf "every ingress.tls hosts entry must be a valid non-empty hostname string; ingress.tls[%d].hosts[%d]=%q must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $tlsIndex $hostIndex $host)) -}}
+{{- $problems = concat $problems (list (printf "every ingress.tls hosts entry must be a valid non-empty hostname string; ingress.tls[%d].hosts[%d]=%v must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $tlsIndex $hostIndex $host)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -436,7 +436,7 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- else -}}
 {{- range $hostIndex, $host := $hosts -}}
 {{- if not (include "oac.validIngressHost" $host) -}}
-{{- $problems = concat $problems (list (printf "every ingress.hosts entry must be a non-empty hostname string; ingress.hosts[%d]=%q must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $hostIndex $host)) -}}
+{{- $problems = concat $problems (list (printf "every ingress.hosts entry must be a non-empty hostname string; ingress.hosts[%d]=%v must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $hostIndex $host)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
