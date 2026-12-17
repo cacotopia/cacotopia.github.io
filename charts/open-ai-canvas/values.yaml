@@ -198,9 +198,13 @@ affinity: {}
 
 ingress:
   enabled: false
+  # Empty, null, or omitted className omits ingressClassName.
   className: "nginx"
+  # Null or omitted annotations/tls omits that block. When enabled, annotation
+  # keys and values must be strings; TLS entries accept secretName and hosts.
   annotations: {}
-  # Required when enabled, for example:
+  # Required when enabled. Hosts are lowercase DNS names with at most one
+  # leading "*." wildcard label; schemes, ports, paths, and bare "*" are invalid.
   # hosts:
   #   - canvas.example.com
   hosts: []

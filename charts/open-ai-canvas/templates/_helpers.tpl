@@ -210,6 +210,13 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- if and (kindIs "string" .) (or (contains "REPLACE_ME" .) (contains "CHANGE-ME" .)) -}}true{{- end -}}
 {{- end -}}
 
+{{- define "oac.validIngressHost" -}}
+{{- if kindIs "string" . -}}
+{{- $pattern := "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$" -}}
+{{- if and (le (len .) 253) (regexMatch $pattern .) -}}true{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "oac.validateValues" -}}
 {{- $problems := list -}}
 {{- $labelPattern := "^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$" -}}
@@ -366,15 +373,60 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- if not (kindIs "bool" $ingressEnabled) -}}
 {{- $problems = concat $problems (list "ingress.enabled must be a boolean") -}}
 {{- else if $ingressEnabled -}}
-{{- $className := get $ingress "className" -}}
-{{- if not (kindIs "string" $className) -}}
-{{- $problems = concat $problems (list "ingress.className must be a string when ingress.enabled=true; an empty string omits ingressClassName") -}}
+{{- if hasKey $ingress "className" -}}
+{{- $className := index $ingress "className" -}}
+{{- if and (not (kindIs "invalid" $className)) (not (kindIs "string" $className)) -}}
+{{- $problems = concat $problems (list "ingress.className must be a string or null when ingress.enabled=true; an empty string or null omits ingressClassName") -}}
 {{- end -}}
-{{- if and (hasKey $ingress "annotations") (not (kindIs "map" (get $ingress "annotations"))) -}}
-{{- $problems = concat $problems (list "ingress.annotations must be a map when present and ingress.enabled=true") -}}
 {{- end -}}
-{{- if and (hasKey $ingress "tls") (not (kindIs "slice" (get $ingress "tls"))) -}}
-{{- $problems = concat $problems (list "ingress.tls must be a list when present and ingress.enabled=true") -}}
+{{- if hasKey $ingress "annotations" -}}
+{{- $annotations := index $ingress "annotations" -}}
+{{- if not (kindIs "invalid" $annotations) -}}
+{{- if not (kindIs "map" $annotations) -}}
+{{- $problems = concat $problems (list "ingress.annotations must be a map or null when present and ingress.enabled=true") -}}
+{{- else -}}
+{{- range $annotationKey, $annotationValue := $annotations -}}
+{{- if not (kindIs "string" $annotationKey) -}}
+{{- $problems = concat $problems (list (printf "every ingress.annotations key must be a string; got %v" $annotationKey)) -}}
+{{- else if not (kindIs "string" $annotationValue) -}}
+{{- $problems = concat $problems (list (printf "ingress.annotations[%q] must have a string value; quote numeric, boolean, or null annotation values" $annotationKey)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $ingress "tls" -}}
+{{- $tls := index $ingress "tls" -}}
+{{- if not (kindIs "invalid" $tls) -}}
+{{- if not (kindIs "slice" $tls) -}}
+{{- $problems = concat $problems (list "ingress.tls must be a list or null when present and ingress.enabled=true") -}}
+{{- else -}}
+{{- range $tlsIndex, $tlsItem := $tls -}}
+{{- if not (kindIs "map" $tlsItem) -}}
+{{- $problems = concat $problems (list (printf "ingress.tls[%d] must be a map with optional string secretName and optional hosts list" $tlsIndex)) -}}
+{{- else -}}
+{{- if hasKey $tlsItem "secretName" -}}
+{{- $secretName := index $tlsItem "secretName" -}}
+{{- if not (kindIs "string" $secretName) -}}
+{{- $problems = concat $problems (list (printf "ingress.tls[%d].secretName must be a string when present; omit the key for no secret" $tlsIndex)) -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $tlsItem "hosts" -}}
+{{- $tlsHosts := index $tlsItem "hosts" -}}
+{{- if not (kindIs "slice" $tlsHosts) -}}
+{{- $problems = concat $problems (list (printf "ingress.tls[%d].hosts must be a list of valid hostname strings when present; omit the key for no hosts" $tlsIndex)) -}}
+{{- else -}}
+{{- range $hostIndex, $host := $tlsHosts -}}
+{{- if not (include "oac.validIngressHost" $host) -}}
+{{- $problems = concat $problems (list (printf "every ingress.tls hosts entry must be a valid non-empty hostname string; ingress.tls[%d].hosts[%d]=%q must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $tlsIndex $hostIndex $host)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- $hosts := get $ingress "hosts" -}}
 {{- if not (kindIs "slice" $hosts) -}}
@@ -382,9 +434,9 @@ agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=
 {{- else if eq (len $hosts) 0 -}}
 {{- $problems = concat $problems (list "ingress.enabled=true but ingress.hosts is empty; set at least one hostname") -}}
 {{- else -}}
-{{- range $host := $hosts -}}
-{{- if not (and (kindIs "string" $host) (trim $host)) -}}
-{{- $problems = concat $problems (list "every ingress.hosts entry must be a non-empty hostname string") -}}
+{{- range $hostIndex, $host := $hosts -}}
+{{- if not (include "oac.validIngressHost" $host) -}}
+{{- $problems = concat $problems (list (printf "every ingress.hosts entry must be a non-empty hostname string; ingress.hosts[%d]=%q must be at most 253 characters, use lowercase DNS labels of at most 63 characters without leading/trailing hyphens, and may have at most one leading *. wildcard label; schemes, ports, paths, whitespace, uppercase, underscores, and bare * are invalid" $hostIndex $host)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -340,9 +340,11 @@ There is no Helm hook-delete policy and no default TTL. With null TTL, Kubernete
 
 ### 4.8 Ingress and NOTES
 
-Ingress follows the LangBot shape: `hosts` is a list of hostname strings, each receiving `/` with `Prefix` path type and pointing at the web Service port 3000. `className`, `annotations`, and `tls` pass through values. An empty className is omitted.
+Ingress follows the LangBot shape: `hosts` is a list of hostname strings, each receiving `/` with `Prefix` path type and pointing at the web Service port 3000. `className`, `annotations`, and `tls` pass through values. An empty, null, or omitted className omits `ingressClassName`; null or omitted annotations/TLS omits those blocks.
 
-`NOTES.txt` prints the release-specific web URL or Service instructions, Ingress hosts, and the production checklist for changing secrets, setting `config.publicBaseURL` and CORS, and backing up `/data`. It never prints secret values.
+`NOTES.txt` prints release-specific Service instructions and the production checklist for setting `config.publicBaseURL` and CORS, limiting registration, backing up `/data`, and reviewing host allowlists. With Ingress enabled, a non-empty `config.publicBaseURL` is printed as the configured application origin. If it is empty, NOTES prints the bare Ingress host(s) and tells the operator to use the public scheme configured on the Ingress controller or external load balancer. It does not infer HTTP/HTTPS from `ingress.tls`, so partial TLS, wildcard hosts, and external TLS termination do not produce misleading URLs. It also warns that TTL-cleaned migration Jobs may disappear and must be inspected or exported promptly.
+
+The install notes themselves contain no configured credentials. A full `helm install --dry-run=client` render still intentionally includes all manifests, including chart-managed Secret `stringData`; credential absence must therefore be checked against only release `.info.notes` (or the extracted NOTES section), never against the full dry-run output. Secret placement remains a Task 9 verification concern.
 
 ## 5. Render-time validation
 
@@ -368,7 +370,14 @@ Rules:
 
    Each invalid runtime value produces a field-specific message. These eight runtime ranges and the tmpfs/extraEnv types are not validated when `agent.enabled=false` because the in-cluster Agent and its settings are unused; `agent.enabled` itself and `externalURL` remain subject to validation.
 6. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
-7. `ingress` must be a map and `ingress.enabled` must be a boolean; `--set-string ingress.enabled=false` and other non-boolean values fail rather than being treated as truthy strings. When `ingress.enabled=true`, `ingress.className` must be a string (empty is allowed and omits `ingressClassName`), a present `ingress.annotations` must be a map, a present `ingress.tls` must be a list, and `ingress.hosts` must be a non-empty list of non-empty strings. Null or non-list hosts and wrong annotation/TLS types fail cleanly. These className/annotations/tls/hosts checks are skipped when ingress is disabled because those settings are unused; the ingress map and enabled boolean remain validated.
+7. `ingress` must be a map and `ingress.enabled` must be a boolean; `--set-string ingress.enabled=false` and other non-boolean values fail rather than being treated as truthy strings. When `ingress.enabled=true`:
+   - `className` must be a string when non-null; an empty, null, or omitted value omits `ingressClassName`.
+   - Null or omitted `annotations` means omission. Otherwise `annotations` must be a map and every key and value must be a string; numeric, boolean, map, list, and null annotation values fail with the offending key.
+   - Null or omitted `tls` means omission. Otherwise `tls` must be a list (an empty list is allowed), and every entry must be a map. Within each entry, an omitted `secretName` or `hosts` is accepted, but an explicitly null or wrong-typed `secretName`/`hosts` fails cleanly. `secretName` must be a string when present (empty string allowed), and `hosts` must be a list when present (empty list allowed). Scalar and list TLS entries are rejected.
+   - `hosts` must be a non-empty list for the Ingress itself; null, a non-list, an empty list, or an invalid entry fails cleanly. TLS host entries use the same syntax but may be an empty list.
+   - Every Ingress/TLS host must be a non-empty string of at most 253 characters matching `^(\*\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$`. Thus labels are lowercase DNS labels of at most 63 characters with no leading/trailing hyphen, a single ordinary label is valid, and at most one leading `*.` wildcard label is accepted. Schemes, ports, paths, whitespace, uppercase, underscores, bare `*`, and additional wildcard labels are rejected.
+
+   These className/annotations/tls/hosts checks are skipped when ingress is disabled because those settings are unused; the ingress map and enabled boolean remain validated.
 8. `persistence.data.accessMode` is non-empty. `ReadOnlyMany` is rejected only when this chart creates the data PVC (`enabled=true` and no `existingClaim`); it is irrelevant for ephemeral storage or an existing claim.
 9. When `secrets.existingSecret` is empty:
    - bundled PostgreSQL requires non-empty string `postgresql.auth.username`, `postgresql.auth.database`, and `postgresql.auth.password`;

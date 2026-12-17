@@ -1696,20 +1696,29 @@ spec:
 Create `charts/open-ai-canvas/templates/NOTES.txt` with:
 
 ```gotemplate
+{{- $publicBaseURL := "" -}}
+{{- if kindIs "map" .Values.config -}}
+{{- $publicBaseURL = get .Values.config "publicBaseURL" | default "" -}}
+{{- end -}}
 Open AI Canvas has been installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
 
-{{- if .Values.ingress.enabled }}
+{{ if and (kindIs "map" .Values.ingress) .Values.ingress.enabled -}}
+{{- if $publicBaseURL -}}
 Access the application at:
-{{- range .Values.ingress.hosts }}
-  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ . }}
+  {{ $publicBaseURL }}
+{{ else -}}
+Ingress is configured for these host(s):
+{{ range .Values.ingress.hosts }}  {{ . }}
+{{ end -}}
+Use the public scheme configured on your Ingress controller or external load balancer.
 {{- end }}
-{{- else if eq .Values.web.service.type "NodePort" }}
+{{ else if eq .Values.web.service.type "NodePort" -}}
 The web Service is NodePort. Discover its allocated port with:
   kubectl get svc {{ include "oac.fullname" . }}-web -n {{ .Release.Namespace }}
-{{- else if eq .Values.web.service.type "LoadBalancer" }}
+{{ else if eq .Values.web.service.type "LoadBalancer" -}}
 The web Service is LoadBalancer. Discover its address with:
   kubectl get svc {{ include "oac.fullname" . }}-web -n {{ .Release.Namespace }}
-{{- else }}
+{{ else -}}
 Forward the web port to your workstation:
   kubectl port-forward svc/{{ include "oac.fullname" . }}-web 3000:3000 -n {{ .Release.Namespace }}
 Then open http://127.0.0.1:3000
@@ -1724,11 +1733,12 @@ Before exposing the instance publicly:
 Schema migrations run in Job {{ include "oac.migrationJobName" . }}.
 Check it with:
   kubectl get job {{ include "oac.migrationJobName" . }} -n {{ .Release.Namespace }}
+If migrate.ttlSecondsAfterFinished is set, Kubernetes may delete the Job after completion; export its logs and status promptly.
 
-This chart does not print configured credentials.
+These install notes do not include configured credentials.
 ```
 
-The HTTPS hint checks whether any TLS entry exists. Operators with TLS terminated outside this Ingress should use the external HTTPS URL even when `ingress.tls` is empty.
+When `config.publicBaseURL` is non-empty, NOTES prints that exact public origin once. Otherwise it prints bare Ingress hosts and scheme-neutral guidance. It never infers HTTP/HTTPS from TLS or constructs a URL from a wildcard host. NodePort, LoadBalancer, and ClusterIP instructions remain unchanged.
 
 - [ ] **Step 3: Render Ingress and install notes**
 
@@ -1746,18 +1756,24 @@ grep -q 'number: 3000' oac-ingress.yaml
 grep -q 'secretName: canvas-ci-tls' oac-ingress.yaml
 helm install oac-test charts/open-ai-canvas \
   -f charts/open-ai-canvas/ci/test-values.yaml \
-  --dry-run=client --disable-openapi-validation >oac-notes.txt
+  --dry-run=client --disable-openapi-validation --output json >oac-install.json
+python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["info"]["notes"], end="")' \
+  oac-install.json >oac-notes.txt
 grep -q 'Schema migrations run in Job' oac-notes.txt
+grep -Fq 'https://canvas.ci.example.com' oac-notes.txt
+test "$(grep -Fc 'https://canvas.ci.example.com' oac-notes.txt)" -eq 1
+! grep -Fq 'http://canvas.ci.example.com' oac-notes.txt
+grep -Fq 'If migrate.ttlSecondsAfterFinished is set, Kubernetes may delete the Job after completion; export its logs and status promptly.' oac-notes.txt
 ! grep -q 'ci-postgres-password' oac-notes.txt
 ! grep -q '0123456789abcdef0123456789abcdef' oac-notes.txt
-rm -f oac-ingress.yaml oac-notes.txt
+rm -f oac-ingress.yaml oac-install.json oac-notes.txt
 ```
 
-Expected: Ingress and notes render, and notes contain no CI credential values.
+Expected: Ingress and notes render, the CI public URL appears once without a duplicate or scheme-guessed URL, and only the extracted install notes contain no CI credential values. Repeat NOTES with `config.publicBaseURL=""` and a wildcard Ingress host: expect the bare host, scheme-neutral guidance, and no constructed HTTP/HTTPS URL. NodePort, LoadBalancer, and ClusterIP branches must retain their existing instructions, and every branch must name the exact migration Job and include the TTL warning. Never grep `oac-install.json` or the full dry-run manifest for the credential-absence assertion: full dry-run output intentionally contains all manifests, including chart-managed Secret `stringData`. Secret placement checks remain in Task 9. On a machine without a cluster, the client dry-run may use only a temporary loopback fake discovery API, cleaned up afterward.
 
 - [ ] **Step 4: Commit exposure and notes**
 
-**Task 8 validation amendment:** Before committing, require `ingress` to be a map and `ingress.enabled` to be a boolean. Only when enabled, require `ingress.className` to be a string (empty allowed), `ingress.annotations` to be a map when present, and `ingress.tls` to be a list when present, while retaining the non-empty host list checks. Skip those unused settings when disabled and use the map-safe ingress/NOTES guard so null ingress fails cleanly instead of causing a nil-pointer error. Document these rules in design §5 and include the validation/spec/plan updates in this same Task 8 commit.
+**Task 8 validation amendment:** Require `ingress` to be a map and `ingress.enabled` to be a boolean. Only when enabled, require a non-null `className` to be a string; null/omitted className, annotations, and TLS mean omission. A non-null annotations map must have only string keys and values, rejecting null/numeric/boolean values. A non-null TLS value must be a list whose entries are maps; each present `secretName` must be a string and each present `hosts` must be a list, with explicit null/wrong types rejected inside TLS entries, while empty TLS lists and empty optional secretName/hosts are allowed. The Ingress `hosts` list remains non-empty, and both Ingress and TLS hosts must satisfy `^(\*\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$` with total length at most 253. This permits one ordinary DNS label or at most one leading `*.` label, and rejects schemes, ports, paths, whitespace, uppercase, underscores, bare `*`, and extra wildcards. Skip unused nested settings when disabled and use the map-safe ingress/NOTES guard so null ingress fails cleanly instead of causing a nil-pointer error. Document these rules in design §5.
 
 Run:
 
@@ -1765,9 +1781,21 @@ Run:
 git add charts/open-ai-canvas/templates/ingress.yaml \
   charts/open-ai-canvas/templates/NOTES.txt \
   charts/open-ai-canvas/templates/_helpers.tpl \
+  charts/open-ai-canvas/values.yaml \
   docs/superpowers/specs/2026-12-17-open-ai-canvas-helm-chart-design.md \
   docs/superpowers/plans/2026-12-17-open-ai-canvas-helm-chart.md
 git commit -m "feat(open-ai-canvas): add ingress and install notes"
+```
+
+**Task 8 review follow-up:** Keep the credential-scope correction, public-origin/scheme-neutral NOTES behavior, migration TTL warning, and nested Ingress validation as a separate follow-up commit; do not amend the completed Task 8 feature commit. Update the design/plan and values comments together, then commit:
+
+```bash
+git add charts/open-ai-canvas/templates/NOTES.txt \
+  charts/open-ai-canvas/templates/_helpers.tpl \
+  charts/open-ai-canvas/values.yaml \
+  docs/superpowers/specs/2026-12-17-open-ai-canvas-helm-chart-design.md \
+  docs/superpowers/plans/2026-12-17-open-ai-canvas-helm-chart.md
+git commit -m "fix(open-ai-canvas): clarify install notes and ingress validation"
 ```
 
 ---
