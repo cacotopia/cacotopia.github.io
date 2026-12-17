@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/component: backend
 spec:
   replicas: {{ .Values.backend.replicaCount }}
+  # Must cover migration verification and the 660s graceful drain.
+  progressDeadlineSeconds: 3600
   strategy:
     type: Recreate
   selector:
@@ -38,6 +40,8 @@ spec:
             - -ec
           args:
             - cp -R /opt/canvas-release/. /srv/web/
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
           securityContext:
             {{- include "oac.containerSecurityContext" . | nindent 12 }}
           volumeMounts:
@@ -55,6 +59,8 @@ spec:
                 echo "schema is not current or PostgreSQL is unavailable; retrying in 5s"
                 sleep 5
               done
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
           securityContext:
             {{- include "oac.containerSecurityContext" . | nindent 12 }}
           env:
