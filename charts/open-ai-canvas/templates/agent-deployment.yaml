@@ -1,4 +1,4 @@
-{{- if .Values.agent.enabled }}
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -24,6 +24,8 @@ spec:
     spec:
       serviceAccountName: {{ include "oac.serviceAccountName" . }}
       automountServiceAccountToken: false
+      # Cover the upstream 60s maximum kill grace plus cleanup.
+      terminationGracePeriodSeconds: 90
       {{- include "oac.imagePullSecrets" . | nindent 6 }}
       {{- include "oac.scheduling" . | nindent 6 }}
       securityContext:
@@ -87,5 +89,5 @@ spec:
         - name: tmp
           emptyDir:
             medium: Memory
-            sizeLimit: {{ .Values.agent.tmpfs.sizeLimit }}
+            sizeLimit: {{ dig "tmpfs" "sizeLimit" "" .Values.agent | toString | quote }}
 {{- end }}

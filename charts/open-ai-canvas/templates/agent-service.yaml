@@ -1,4 +1,4 @@
-{{- if .Values.agent.enabled }}
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled }}
 apiVersion: v1
 kind: Service
 metadata:

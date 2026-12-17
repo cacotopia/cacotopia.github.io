@@ -108,13 +108,15 @@ imagePullSecrets:
 {{- end -}}
 
 {{- define "oac.agentConfigured" -}}
-{{- if or .Values.agent.enabled .Values.agent.externalURL -}}true{{- end -}}
+{{- if kindIs "map" .Values.agent -}}
+{{- if or .Values.agent.enabled (.Values.agent.externalURL | default "") -}}true{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "oac.agentUrl" -}}
-{{- if .Values.agent.enabled -}}
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled -}}
 {{- printf "http://%s-agent:8081" (include "oac.fullname" .) -}}
-{{- else -}}
+{{- else if kindIs "map" .Values.agent -}}
 {{- .Values.agent.externalURL -}}
 {{- end -}}
 {{- end -}}
@@ -194,6 +196,14 @@ capabilities:
 
 {{- define "oac.isInteger" -}}
 {{- if or (kindIs "int" .) (kindIs "int64" .) (and (kindIs "float64" .) (eq . (float64 (int .)))) -}}true{{- end -}}
+{{- end -}}
+
+{{- define "oac.agentRangeError" -}}
+{{- if not (include "oac.isInteger" .value) -}}
+agent.{{ .field }} must be an integer when agent.enabled=true
+{{- else if or (lt (int .value) .min) (gt (int .value) .max) -}}
+agent.{{ .field }} must be between {{ .min }} and {{ .max }} when agent.enabled=true
+{{- end -}}
 {{- end -}}
 
 {{- define "oac.hasPlaceholder" -}}
@@ -290,7 +300,12 @@ capabilities:
 {{- if not $agentValid -}}
 {{- $problems = concat $problems (list "agent must be a map") -}}
 {{- else -}}
-{{- $agentEnabled = get $agent "enabled" -}}
+{{- $agentEnabledValue := get $agent "enabled" -}}
+{{- if not (kindIs "bool" $agentEnabledValue) -}}
+{{- $problems = concat $problems (list "agent.enabled must be a boolean") -}}
+{{- else -}}
+{{- $agentEnabled = $agentEnabledValue -}}
+{{- end -}}
 {{- $agentExternalURL = get $agent "externalURL" | default "" -}}
 {{- if $agentEnabled -}}
 {{- $agentReplicaCount := get $agent "replicaCount" -}}
@@ -298,6 +313,39 @@ capabilities:
 {{- $problems = concat $problems (list "agent.replicaCount must be an integer and must be exactly 1 when agent.enabled=true") -}}
 {{- else if ne (int $agentReplicaCount) 1 -}}
 {{- $problems = concat $problems (list "agent.replicaCount must be exactly 1 when agent.enabled=true") -}}
+{{- end -}}
+{{- $agentRangeRules := list
+  (dict "field" "maxSessions" "value" (get $agent "maxSessions") "min" 1 "max" 64)
+  (dict "field" "sessionCap" "value" (get $agent "sessionCap") "min" 1 "max" 64)
+  (dict "field" "nodeMemoryMB" "value" (get $agent "nodeMemoryMB") "min" 1 "max" 8192)
+  (dict "field" "maxQueue" "value" (get $agent "maxQueue") "min" 1 "max" 1024)
+  (dict "field" "queueTimeoutSeconds" "value" (get $agent "queueTimeoutSeconds") "min" 1 "max" 600)
+  (dict "field" "bodyTimeoutSeconds" "value" (get $agent "bodyTimeoutSeconds") "min" 1 "max" 300)
+  (dict "field" "killGraceSeconds" "value" (get $agent "killGraceSeconds") "min" 1 "max" 60)
+  (dict "field" "orphanTTLSeconds" "value" (get $agent "orphanTTLSeconds") "min" 1 "max" 604800)
+-}}
+{{- range $rule := $agentRangeRules -}}
+{{- $rangeError := include "oac.agentRangeError" $rule -}}
+{{- if $rangeError -}}
+{{- $problems = concat $problems (list $rangeError) -}}
+{{- end -}}
+{{- end -}}
+{{- $agentTmpfs := get $agent "tmpfs" -}}
+{{- if not (kindIs "map" $agentTmpfs) -}}
+{{- $problems = concat $problems (list "agent.tmpfs must be a map when agent.enabled=true") -}}
+{{- else -}}
+{{- $sizeLimit := get $agentTmpfs "sizeLimit" -}}
+{{- $sizeLimitText := "" -}}
+{{- if not (kindIs "invalid" $sizeLimit) -}}
+{{- $sizeLimitText = toString $sizeLimit -}}
+{{- end -}}
+{{- $quantityPattern := "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+|Ki|Mi|Gi|Ti|Pi|Ei|[numkKMGTPE])?$" -}}
+{{- if or (eq (trim $sizeLimitText) "") (not (regexMatch $quantityPattern $sizeLimitText)) -}}
+{{- $problems = concat $problems (list "agent.tmpfs.sizeLimit must be a non-empty valid Kubernetes quantity when agent.enabled=true") -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "slice" (get $agent "extraEnv")) -}}
+{{- $problems = concat $problems (list "agent.extraEnv must be a list when agent.enabled=true") -}}
 {{- end -}}
 {{- end -}}
 {{- if and $agentEnabled $agentExternalURL -}}
@@ -571,6 +619,8 @@ capabilities:
 {{- $problems = concat $problems (list "secrets.agentToken must be a string containing at least 32 characters") -}}
 {{- else if lt (len $agentToken) 32 -}}
 {{- $problems = concat $problems (list "secrets.agentToken must contain at least 32 characters; openssl rand -hex 32 produces 64") -}}
+{{- else if not (regexMatch "^[!-~]+$" $agentToken) -}}
+{{- $problems = concat $problems (list "secrets.agentToken must contain only printable non-whitespace ASCII characters (U+0021 through U+007E), with no surrounding or internal whitespace") -}}
 {{- else if include "oac.hasPlaceholder" $agentToken -}}
 {{- $problems = concat $problems (list "secrets.agentToken contains REPLACE_ME/CHANGE-ME; generate a real token") -}}
 {{- end -}}

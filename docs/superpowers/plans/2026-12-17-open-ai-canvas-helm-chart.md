@@ -1435,7 +1435,7 @@ git commit -m "feat(open-ai-canvas): add schema migration job"
 Create `charts/open-ai-canvas/templates/agent-deployment.yaml` with:
 
 ```gotemplate
-{{- if .Values.agent.enabled }}
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -1461,6 +1461,8 @@ spec:
     spec:
       serviceAccountName: {{ include "oac.serviceAccountName" . }}
       automountServiceAccountToken: false
+      # Cover the upstream 60s maximum kill grace plus cleanup.
+      terminationGracePeriodSeconds: 90
       {{- include "oac.imagePullSecrets" . | nindent 6 }}
       {{- include "oac.scheduling" . | nindent 6 }}
       securityContext:
@@ -1524,7 +1526,7 @@ spec:
         - name: tmp
           emptyDir:
             medium: Memory
-            sizeLimit: {{ .Values.agent.tmpfs.sizeLimit }}
+            sizeLimit: {{ dig "tmpfs" "sizeLimit" "" .Values.agent | toString | quote }}
 {{- end }}
 ```
 
@@ -1533,7 +1535,7 @@ spec:
 Create `charts/open-ai-canvas/templates/agent-service.yaml` with:
 
 ```gotemplate
-{{- if .Values.agent.enabled }}
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -1568,7 +1570,8 @@ grep -q 'name: oac-test-open-ai-canvas-agent' oac-agent.yaml
 grep -q 'MAX_CONCURRENT_SESSIONS' oac-agent.yaml
 grep -q 'readOnlyRootFilesystem: true' oac-agent.yaml
 grep -q 'medium: Memory' oac-agent.yaml
-grep -q 'sizeLimit: 512Mi' oac-agent.yaml
+grep -q 'sizeLimit: "512Mi"' oac-agent.yaml
+grep -q 'terminationGracePeriodSeconds: 90' oac-agent.yaml
 grep -q 'path: /healthz' oac-agent.yaml
 grep -q 'port: 8081' oac-agent.yaml
 helm template oac-test charts/open-ai-canvas \
@@ -1579,13 +1582,43 @@ helm template oac-test charts/open-ai-canvas \
 grep -q 'value: "http://external-agent.example.com:8081"' oac-agent-external.yaml
 helm template oac-test charts/open-ai-canvas \
   -f charts/open-ai-canvas/ci/test-values.yaml \
-  --set agent.enabled=false \
-  --show-only templates/agent-deployment.yaml >oac-agent-disabled.yaml
-test ! -s oac-agent-disabled.yaml
+  --set agent.enabled=false >oac-agent-disabled.yaml
+python - <<'PY'
+import yaml
+
+with open("oac-agent-disabled.yaml", encoding="utf-8") as stream:
+    docs = [doc for doc in yaml.safe_load_all(stream) if doc]
+
+assert not [
+    doc for doc in docs
+    if doc.get("kind") in {"Deployment", "Service"}
+    and doc.get("metadata", {}).get("name", "").endswith("-agent")
+]
+workload_kinds = {"Deployment", "StatefulSet", "DaemonSet", "Pod", "Job", "CronJob"}
+assert not [
+    doc for doc in docs
+    if doc.get("kind") in workload_kinds
+    and doc.get("metadata", {}).get("labels", {}).get("app.kubernetes.io/component") == "agent"
+]
+backend = next(
+    doc for doc in docs
+    if doc.get("kind") == "Deployment"
+    and doc.get("metadata", {}).get("name", "").endswith("-backend")
+)
+env = {
+    entry["name"]
+    for entry in backend["spec"]["template"]["spec"]["containers"][0].get("env", [])
+}
+assert not {"YINGCE_AGENT_URL", "YINGCE_AGENT_BRIDGE_HOST", "YINGCE_AGENT_TOKEN"} & env
+PY
 rm -f oac-agent.yaml oac-agent-external.yaml oac-agent-disabled.yaml
 ```
 
-Expected: the in-cluster Agent renders with hardening and tmpfs; disabled mode renders no Agent Deployment, and the backend uses the external URL.
+Do not use `--show-only templates/agent-deployment.yaml` for the disabled assertion: with Helm 3.22.1, a wholly empty guarded template can exit with `could not find template`. The full-render parse above verifies the absence of Agent Deployments, Services, and `component=agent` workloads, and also checks embedded-mode backend environment omission.
+
+Expected: the in-cluster Agent renders with hardening, a 90-second Pod grace period, and a quoted memory-backed tmpfs; disabled mode renders no Agent resources, the backend uses the external URL when supplied, and embedded mode omits all three Agent environment variables.
+
+Also render every runtime field at its minimum and maximum. For each of the eight fields, verify that below-minimum, above-maximum, and fractional values fail with a message naming that field. Verify `agent.enabled=notbool`, `--set-string agent.enabled=false`, `agent=null`, `agent.tmpfs=null`, `agent.tmpfs.sizeLimit=not-a-quantity`, and `agent.extraEnv={}` fail cleanly; verify valid integer/decimal/string quantities and `agent.extraEnv` append behavior. When `agent.enabled=false`, unused invalid runtime ranges and tmpfs/extraEnv settings must not be validated. Verify direct tokens shorter than 32 characters, CJK text, and leading/trailing/internal whitespace fail, while a 64-hex-character token and `existingSecret` mode render. The external Secret is not inspected; its exact-token and rotation requirements are documented in values and the README plan.
 
 - [ ] **Step 4: Commit agent resources**
 
@@ -1594,6 +1627,20 @@ Run:
 ```bash
 git add charts/open-ai-canvas/templates/agent-deployment.yaml charts/open-ai-canvas/templates/agent-service.yaml
 git commit -m "feat(open-ai-canvas): add agent runtime"
+```
+
+- [ ] **Step 5: Apply runtime-validation review fixes**
+
+Add the field-specific Agent range/type checks and direct-token ASCII check to `oac.validateValues`, keep disabled-mode checks limited to the boolean and external URL, and use map-safe Agent access in the templates and helpers. Keep the literal 90-second Agent termination grace and quoted tmpfs quantity shown above. Document the ranges and token semantics in the design and values comments, and update the Task 9 README plan with external-Secret exact-token and restart requirements. Commit these follow-up changes together:
+
+```bash
+git add charts/open-ai-canvas/templates/_helpers.tpl \
+  charts/open-ai-canvas/templates/agent-deployment.yaml \
+  charts/open-ai-canvas/templates/agent-service.yaml \
+  charts/open-ai-canvas/values.yaml \
+  docs/superpowers/specs/2026-12-17-open-ai-canvas-helm-chart-design.md \
+  docs/superpowers/plans/2026-12-17-open-ai-canvas-helm-chart.md
+git commit -m "fix(open-ai-canvas): validate agent runtime settings"
 ```
 
 ---
@@ -1817,6 +1864,8 @@ secrets:
   agentToken: "<generated-agent-token>"
 ```
 
+A direct `secrets.agentToken` must contain at least 32 printable, non-whitespace ASCII characters (`!` through `~`). Do not add spaces or a trailing newline. The backend trims the token before sending it, while the Node Agent compares the raw string and counts UTF-16 code units; the ASCII rule keeps byte and JavaScript lengths identical and prevents invisible mismatches. `openssl rand -hex 32` produces a valid 64-character token.
+
 Prefer an externally managed Secret:
 
 ```yaml
@@ -1834,13 +1883,15 @@ That Secret must contain:
 - `REDIS_URL`;
 - `YINGCE_AGENT_TOKEN` when the in-cluster or external Agent is enabled.
 
-No `lookup` is performed, so Helm does not need permission to read Secrets during rendering. When `existingSecret` is used with a bundled subchart, the externally supplied URL must match that subchart's Service and credentials; the chart does not derive or reconcile it.
+No `lookup` is performed, so Helm does not need permission to read Secrets during rendering and cannot inspect the external Agent token. Its `YINGCE_AGENT_TOKEN` value must be exactly the shared token, with no surrounding whitespace or trailing newline. When `existingSecret` is used with a bundled subchart, the externally supplied URL must match that subchart's Service and credentials; the chart does not derive or reconcile it.
+
+Changing the token in an `existingSecret` does not automatically roll the backend or Agent. After rotation, restart BOTH the backend and the in-cluster Agent together (when present), and restart any externally hosted Agent as well. Running Pods continue using the old token until restarted. The chart's `checksum/secret` annotation hashes only the chart-managed Secret; it cannot detect changes to an external Secret. With direct `secrets.agentToken`, changing the chart value does update that checksum and rolls the backend and in-cluster Agent.
 
 The bundled host helpers honor each subchart's `nameOverride` and `fullnameOverride`; usual defaults are `<release>-postgresql` and `<release>-redis-master`. Set `postgresql.host` or `redis.host` explicitly if the database is exposed through another Service.
 
 ## Agent modes
 
-Default mode deploys the Agent and configures `YINGCE_AGENT_URL=http://<release>-open-ai-canvas-agent:8081`. The backend advertises its Pod IP for the Agent's temporary callback bridge.
+Default mode deploys the Agent and configures `YINGCE_AGENT_URL=http://<release>-open-ai-canvas-agent:8081`. The backend advertises its Pod IP for the Agent's temporary callback bridge. The Agent Pod has a fixed 90-second termination grace period, covering the upstream maximum 60-second kill grace plus cleanup even when `extraEnv` overrides the kill-grace setting.
 
 To use an external Agent:
 

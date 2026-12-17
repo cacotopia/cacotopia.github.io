@@ -317,6 +317,10 @@ Kubernetes `emptyDir` cannot express the Compose tmpfs `noexec` or `nosuid` moun
 
 Startup uses `GET /healthz` with period 5 seconds and failure threshold 30; readiness and liveness use the same path with period 10 seconds and failure threshold 3 on port 8081.
 
+The Agent Pod has literal `terminationGracePeriodSeconds: 90`. This covers the upstream maximum 60-second kill grace plus cleanup. It also covers an `agent.extraEnv` override of the kill grace because the upstream runtime clamps that setting to 60 seconds; no separate values key is needed.
+
+The backend and Agent Pods hash the chart-managed Secret, so changing a direct `secrets.agentToken` rolls both workloads. That checksum cannot detect changes to an `existingSecret`. After rotating the external Secret's token, restart the backend and Agent together when present (and any externally hosted Agent); running Pods keep the old token until restart.
+
 If `agent.enabled=false` and `agent.externalURL` is empty, the chart omits both `YINGCE_AGENT_URL` and `YINGCE_AGENT_BRIDGE_HOST`; the backend uses its embedded runtime. If `externalURL` is set, the chart configures that URL and still requires a token. An external agent must be able to reach the backend Pod IP and ephemeral bridge port; `agent.bridgeHost` can override the advertised host when the cluster network requires a different address.
 
 ### 4.7 Migration Job
@@ -347,10 +351,22 @@ Validation aggregates all detected problems and fails rendering with actionable 
 Rules:
 
 1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters. `oac.name` and `.Release.Name` are independently validated as Kubernetes label values (at most 63 characters, alphanumeric or `-`, `_`, `.`, beginning and ending with alphanumeric).
-2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, `persistence.data`, and `migrate` must be maps when present. Non-map values produce an aggregated type error and nested checks are skipped safely.
+2. Parent objects such as `backend`, `web`, `web.service`, `agent`, `agent.tmpfs`, `ingress`, `config`, `secrets`, `postgresql`, `postgresql.auth`, `redis`, `redis.auth`, `persistence`, `persistence.data`, and `migrate` must be maps when present and relevant. Non-map values produce an aggregated type error and nested checks are skipped safely. In particular, `agent=null` fails with `agent must be a map` rather than causing a nil-pointer panic.
 3. `backend.replicaCount` is exactly 1.
 4. `web.replicaCount` is a positive integer.
-5. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
+5. `agent.enabled` must be a boolean; `--set-string agent.enabled=false` and other non-boolean values fail rather than being treated as truthy strings. When `agent.enabled=true`:
+   - `agent.replicaCount` is exactly 1;
+   - `maxSessions` and `sessionCap` are integers from 1 through 64;
+   - `nodeMemoryMB` is an integer from 1 through 8192;
+   - `maxQueue` is an integer from 1 through 1024;
+   - `queueTimeoutSeconds` is an integer from 1 through 600;
+   - `bodyTimeoutSeconds` is an integer from 1 through 300;
+   - `killGraceSeconds` is an integer from 1 through 60;
+   - `orphanTTLSeconds` is an integer from 1 through 604800;
+   - `agent.tmpfs` is a map and `agent.tmpfs.sizeLimit` is a non-empty Kubernetes-style quantity matching `^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+|Ki|Mi|Gi|Ti|Pi|Ei|[numkKMGTPE])?$`, including normal integer, decimal, exponent, SI, and binary forms; `not-a-quantity` is rejected;
+   - `agent.extraEnv` is a list.
+
+   Each invalid runtime value produces a field-specific message. These eight runtime ranges and the tmpfs/extraEnv types are not validated when `agent.enabled=false` because the in-cluster Agent and its settings are unused; `agent.enabled` itself and `externalURL` remain subject to validation.
 6. `web.service.type` is one of `ClusterIP`, `NodePort`, or `LoadBalancer`. A non-null `web.service.nodePort` is an integer from 30000 through 32767. Null is accepted and lets Kubernetes allocate the port.
 7. `ingress.enabled=true` requires a non-empty `ingress.hosts` list of non-empty strings. Null or a non-list fails cleanly.
 8. `persistence.data.accessMode` is non-empty. `ReadOnlyMany` is rejected only when this chart creates the data PVC (`enabled=true` and no `existingClaim`); it is irrelevant for ephemeral storage or an existing claim.
@@ -359,7 +375,7 @@ Rules:
    - external PostgreSQL requires a non-empty `secrets.databaseUrl` beginning with `postgres://` or `postgresql://` and containing a host;
    - bundled Redis requires a non-empty `redis.auth.password`;
    - external Redis requires a non-empty `secrets.redisUrl` beginning with `redis://` or `rediss://` and containing a host;
-   - an in-cluster or external agent requires `secrets.agentToken` of at least 32 characters.
+   - an in-cluster or external agent requires `secrets.agentToken` of at least 32 printable, non-whitespace ASCII characters matching `^[!-~]+$`. Non-ASCII text and leading, trailing, or internal whitespace are rejected because the backend trims the token before sending it while the Node Agent compares the raw string and uses JavaScript `.length` (UTF-16 code units). ASCII makes byte length and JavaScript length identical and prevents invisible whitespace mismatches. The short-token error retains the `secrets.agentToken must contain at least 32 characters` prefix; malformed character content has a separate actionable error.
 10. `REPLACE_ME` and `CHANGE-ME` placeholders in directly supplied credentials and agent tokens are rejected.
 11. Setting both `secrets.existingSecret` and any direct `secrets.databaseUrl`, `secrets.redisUrl`, or `secrets.agentToken` is rejected as ambiguous.
 12. `secrets.databaseUrl` is rejected while `postgresql.enabled=true`, and `secrets.redisUrl` is rejected while `redis.enabled=true`; those modes use their subchart auth values.
@@ -368,7 +384,7 @@ Rules:
 15. While the chart generates bundled database URLs (`secrets.existingSecret` empty), configurations whose actual subchart credentials or endpoints cannot be inferred are rejected with directions to supply a complete external URL instead: PostgreSQL/Redis `auth.existingSecret`, global PostgreSQL auth username/database/password/existingSecret/name/port overrides, global Redis password, Redis `auth.enabled=false`, PostgreSQL/Redis TLS, PostgreSQL replication, and Redis replication or Sentinel. Local subchart `nameOverride`/`fullnameOverride` and the explicit `host` overrides remain supported.
 16. `migrate.backoffLimit` must be an integer greater than or equal to 0; `migrate.activeDeadlineSeconds` must be an integer greater than 0; and `migrate.ttlSecondsAfterFinished` must be null or an integer greater than or equal to 0.
 
-When `secrets.existingSecret` is set, the chart does not inspect or validate the external Secret's contents because it does not use `lookup`. The external Secret owner is responsible for the required keys, and the operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication.
+When `secrets.existingSecret` is set, the chart does not inspect or validate the external Secret's contents because it does not use `lookup`. The external Secret owner is responsible for the required keys; in particular, `YINGCE_AGENT_TOKEN` must contain exactly the shared token with no surrounding whitespace or trailing newline. The operator must separately configure the bundled PostgreSQL/Redis subchart credentials to match that URL. In this mode the chart does not require `postgresql.auth.password` or `redis.auth.password` for URL construction; the subchart's own values determine its authentication. Rotating the external Secret does not trigger a Helm rollout: restart the backend and Agent together when present, because running Pods retain the old token until restart. The Secret checksum annotation covers only the chart-managed Secret, not `existingSecret` contents.
 
 ## 6. Dependencies
 
@@ -395,9 +411,9 @@ The pinned subcharts expose image repository and tag values. They remain overrid
 `README.md` includes:
 
 - prerequisites and Kubernetes version;
-- required credentials and a quick-start values file using generated secrets;
+- required credentials and a quick-start values file using generated secrets, including the direct-token ASCII/whitespace rule and the exact-token requirement for an external Secret;
 - bundled versus external PostgreSQL/Redis configuration and required Secret keys;
-- in-cluster, disabled, and external agent behavior, including the external bridge-network requirement;
+- in-cluster, disabled, and external agent behavior, including the external bridge-network requirement and the need to restart backend and Agent together after rotating an `existingSecret` token;
 - public URL/CORS and OIDC-through-`extraEnv` examples;
 - Ingress examples for large uploads, WebSockets, SSE buffering/timeouts, and TLS;
 - persistence, `fsGroup`, backup of `/data`, and the single-backend limitation;
@@ -413,7 +429,7 @@ Verification commands and expected results:
 3. `helm template --kube-version 1.32.0 open-ai-canvas-ci charts/open-ai-canvas -f charts/open-ai-canvas/ci/test-values.yaml` renders successfully.
 4. The same rendered stream passes `kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary` with zero invalid resources.
 5. Rendering with both subcharts disabled and `secrets.existingSecret` set succeeds; rendering with `agent.enabled=false` and an external URL also succeeds.
-6. Negative probes fail with the intended message for a missing agent token, missing external database URL, two backend replicas, an invalid nodePort, null Ingress hosts, and placeholder credentials.
+6. Negative probes fail with the intended message for a missing, short, whitespace-containing, or non-ASCII agent token; every out-of-range/non-integer Agent runtime knob; invalid Agent boolean, tmpfs, quantity, and extraEnv types; `agent=null`; missing external database URL; two backend replicas; invalid nodePort; null Ingress hosts; and placeholder credentials. Valid minimum and maximum runtime boundaries render, while disabled Agent mode does not validate unused runtime settings.
 7. A reserved-character database password renders a parseable percent-encoded `DATABASE_URL`.
 8. Secret inspection confirms that `DATABASE_URL`, `REDIS_URL`, and `YINGCE_AGENT_TOKEN` appear only in Secret resources or secretKeyRef entries, never in the ConfigMap.
 9. `python scripts/generate_index_html.py` is run; any landing-page change is committed, and `python scripts/generate_index_html.py --check` passes.

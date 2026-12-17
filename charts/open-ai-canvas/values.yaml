@@ -49,15 +49,22 @@ config:
 secrets:
   # When set, no chart-managed Secret is created. It must contain DATABASE_URL
   # and REDIS_URL, plus YINGCE_AGENT_TOKEN when an agent is configured.
+  # The external YINGCE_AGENT_TOKEN must be exactly the shared token, with no
+  # surrounding whitespace or trailing newline; Helm cannot inspect it without
+  # lookup. Rotating that external Secret does not automatically roll pods:
+  # restart BOTH backend and Agent together when present. Running pods keep the
+  # old token until restart. checksum/secret hashes only the chart-managed Secret.
   existingSecret: ""
   # Used only when existingSecret is empty and the corresponding bundled
   # subchart is disabled.
   databaseUrl: ""
   redisUrl: ""
   # In direct-secret mode (existingSecret empty), required when agent.enabled=true
-  # or agent.externalURL is non-empty. In existingSecret mode, provide
-  # YINGCE_AGENT_TOKEN in that external Secret instead.
-  # Upstream requires at least 32 characters; use openssl rand -hex 32.
+  # or agent.externalURL is non-empty. It must contain at least 32 printable,
+  # non-whitespace ASCII characters (! through ~); whitespace is rejected because
+  # the backend trims the token while the Node Agent uses the raw string.
+  # In existingSecret mode, provide YINGCE_AGENT_TOKEN in that Secret instead.
+  # Use openssl rand -hex 32.
   agentToken: ""
 
 postgresql:
@@ -169,6 +176,8 @@ agent:
   maxQueue: 64
   queueTimeoutSeconds: 60
   bodyTimeoutSeconds: 30
+  # The Agent Pod uses a fixed 90s terminationGracePeriodSeconds to cover the
+  # upstream 60s kill-grace clamp plus cleanup, including extraEnv overrides.
   killGraceSeconds: 5
   orphanTTLSeconds: 86400
   tmpfs:
