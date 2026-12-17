@@ -1,0 +1,332 @@
+# Open AI Canvas Helm Chart
+
+Deploys [Open AI Canvas / 影策](https://github.com/ddcat-ai/open-ai-canvas) on Kubernetes. This chart version is `0.1.0` and pins upstream application version **`1.9.2`**; the default image tag is `1.9.2`, without the leading `v` used by the upstream Git release.
+
+| Component | Kubernetes resource | Port and data |
+| --- | --- | --- |
+| Web UI and reverse proxy | Deployment and ClusterIP Service | HTTP `3000` |
+| Backend API | Deployment and ClusterIP Service | HTTP `8080`; persistent `/data` |
+| Yingce Agent | Optional Deployment and ClusterIP Service | HTTP `8081`; memory-backed `/tmp` |
+| Schema migration | Hash-named Job | Runs `migrate-schema up`; no `/data` mount |
+| PostgreSQL / Redis | Optional Bitnami subcharts | Enabled by default; external services are supported |
+
+Only the web Service is intended for public exposure. The backend and Agent remain cluster-internal, although the Agent also connects to the backend's ephemeral Pod-IP callback bridge.
+
+## Prerequisites
+
+- Kubernetes **1.27 or newer**, as enforced by `kubeVersion`.
+- Helm **3.12 or newer**. Local development and verification used Helm **3.22.1**.
+- A StorageClass for the backend data and bundled database volumes, or explicit storage classes / existing claims.
+- Enough CPU, memory, disk, and network capacity for database workloads, media processing, and the optional Node Agent. The requests and limits in `values.yaml` are starting points, not a production capacity recommendation.
+
+## Quick start
+
+Generate distinct random values for PostgreSQL, Redis, and the shared Agent token:
+
+```bash
+openssl rand -hex 24   # PostgreSQL password
+openssl rand -hex 24   # Redis password
+openssl rand -hex 32   # 64-character Agent token
+```
+
+Store them in a password manager or a local values file that is not committed. A minimal public-Ingress example is:
+
+```yaml
+postgresql:
+  auth:
+    password: "<generated-postgresql-password>"
+
+redis:
+  auth:
+    password: "<generated-redis-password>"
+
+secrets:
+  agentToken: "<generated-agent-token>"
+
+config:
+  publicBaseURL: "https://canvas.example.com"
+  corsOrigins: "https://canvas.example.com"
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - canvas.example.com
+  tls:
+    - hosts:
+        - canvas.example.com
+      secretName: canvas-tls
+```
+
+From the repository root, build the locked dependencies and install or upgrade:
+
+```bash
+helm dependency build charts/open-ai-canvas
+# Alternatively, refresh dependencies:
+# helm dependency update charts/open-ai-canvas
+
+helm upgrade --install open-ai-canvas charts/open-ai-canvas \
+  --namespace canvas --create-namespace \
+  --values values-canvas.yaml
+```
+
+Do not commit a real values file containing credentials. Registration is **disabled by default**. Set `config.registrationEnabled=true` only when intentional public account creation is acceptable. `config.corsOrigins` is a comma-separated list of explicit origins; do not use `"*"` with production credentials.
+
+The install NOTES print the exact release-specific web Service and migration Job names. With the default ClusterIP Service, use the printed `kubectl port-forward` command to open the UI locally.
+
+## PostgreSQL, Redis, and Secrets
+
+### Direct external connection URLs
+
+Disable either bundled subchart when using an external service. With `secrets.existingSecret` empty, `secrets.databaseUrl` is required when PostgreSQL is disabled and `secrets.redisUrl` is required when Redis is disabled:
+
+```yaml
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+
+secrets:
+  databaseUrl: "postgresql://<db-user>:<db-password>@postgres.example.com:5432/open_ai_canvas?sslmode=require"
+  redisUrl: "rediss://:<redis-password>@redis.example.com:6380/0"
+  agentToken: "<generated-agent-token>"
+```
+
+Use the TLS mode required by your database provider, such as `sslmode=require` or `sslmode=verify-full`. External URLs are used verbatim, so percent-encode reserved characters in usernames and passwords yourself. By contrast, URLs generated for the bundled subcharts automatically escape the PostgreSQL username, password, and database name and the Redis password.
+
+Do not set `secrets.databaseUrl` while `postgresql.enabled=true`, or `secrets.redisUrl` while `redis.enabled=true`; configure the corresponding subchart authentication instead. While the chart generates bundled URLs, unsupported configurations that make the actual endpoint or credentials ambiguous, such as subchart `auth.existingSecret`, replicated architectures, or bundled TLS, fail rendering with directions to use a complete external URL.
+
+### Externally managed Secret
+
+For External Secrets, Sealed Secrets, or another secret manager, set:
+
+```yaml
+postgresql:
+  enabled: false
+redis:
+  enabled: false
+
+secrets:
+  existingSecret: canvas-runtime-secrets
+```
+
+The external Secret must contain:
+
+- `DATABASE_URL`;
+- `REDIS_URL`;
+- `YINGCE_AGENT_TOKEN` whenever the in-cluster or external Agent is configured.
+
+`secrets.existingSecret` is mutually exclusive with direct `secrets.databaseUrl`, `secrets.redisUrl`, and `secrets.agentToken`. In this mode the chart renders no managed Secret. It performs no `lookup`, requires no Helm Secret-read permission, and does **not** validate or inspect the external Secret's contents. The Secret owner is responsible for complete, correct values.
+
+If `existingSecret` is used while either bundled subchart remains enabled, the externally supplied URL must match that subchart's Service, database, and credentials. The chart does not derive or reconcile the external URL, and the subchart still needs a workable authentication configuration.
+
+### Agent token rules and rotation
+
+A direct `secrets.agentToken` must contain at least **32 printable, non-whitespace ASCII characters**, from `!` through `~` (`U+0021` through `U+007E`). It cannot contain spaces, tabs, line breaks, or non-ASCII text. `openssl rand -hex 32` produces a valid 64-character token.
+
+The whitespace rule matters because the Go backend trims the token before sending it, while the Node Agent compares the raw string and counts UTF-16 code units. An invisible trailing newline or surrounding space can therefore make the two sides disagree even if the visible token is correct.
+
+For an external Secret, `YINGCE_AGENT_TOKEN` must be **exactly** the shared token, with no surrounding whitespace or trailing newline. Helm cannot apply the direct-token validation to that value.
+
+Changing an external Secret does not automatically roll the backend or Agent. After rotating it:
+
+1. Restart the backend and the in-cluster Agent **together**, if present.
+2. Restart any externally hosted Agent with the same new token.
+3. Confirm both sides use the new value; running Pods retain their old environment variable until restarted.
+
+The `checksum/secret` pod annotation covers only the chart-managed Secret, not `existingSecret` contents. Changing a direct `secrets.agentToken` updates that checksum and rolls the backend and in-cluster Agent.
+
+### Bundled database host names
+
+Empty `postgresql.host` and `redis.host` derive Service names from the subchart's `nameOverride` or `fullnameOverride`. The usual defaults are `<release>-postgresql` and `<release>-redis-master`. Set `postgresql.host` or `redis.host` explicitly when connecting through another Service hostname. The generated URLs use `postgresql.primary.service.ports.postgresql` (default `5432`) and `redis.master.service.ports.redis` (default `6379`).
+
+## Agent modes
+
+### In-cluster Agent (default)
+
+`agent.enabled=true` deploys one Agent and sets the backend's `YINGCE_AGENT_URL` to `http://<fullname>-agent:8081`. The backend also advertises its Pod IP through `YINGCE_AGENT_BRIDGE_HOST=$(POD_IP)` for the Agent's temporary callback bridge. The bridge uses an ephemeral backend port; it is not exposed through the backend Service.
+
+The Agent Pod has a fixed 90-second termination grace period to cover the upstream maximum 60-second kill grace plus cleanup, including an `agent.extraEnv` kill-grace override.
+
+### External Agent
+
+To use an Agent outside this release:
+
+```yaml
+agent:
+  enabled: false
+  externalURL: "http://agent.example.com:8081"
+
+secrets:
+  # Omit this when using secrets.existingSecret; provide the token there instead.
+  agentToken: "<shared-token>"
+```
+
+The URL must be an absolute `http://` or `https://` URL with a host, and `agent.externalURL` must be empty when `agent.enabled=true`. The external Agent must be able to reach the backend Pod network and its ephemeral bridge port. Set `agent.bridgeHost` if the default backend Pod IP is not reachable from the external Agent.
+
+### Embedded runtime
+
+To use the backend's embedded runtime instead of a remote Agent:
+
+```yaml
+agent:
+  enabled: false
+  externalURL: ""
+```
+
+In this mode the chart omits `YINGCE_AGENT_URL`, `YINGCE_AGENT_BRIDGE_HOST`, and `YINGCE_AGENT_TOKEN` from the backend, and no Agent token is required or rendered.
+
+When `agent.enabled=true`, runtime values are validated as integers within these ranges:
+
+| Value | Allowed range |
+| --- | --- |
+| `agent.maxSessions`, `agent.sessionCap` | `1`–`64` |
+| `agent.nodeMemoryMB` | `1`–`8192` |
+| `agent.maxQueue` | `1`–`1024` |
+| `agent.queueTimeoutSeconds` | `1`–`600` |
+| `agent.bodyTimeoutSeconds` | `1`–`300` |
+| `agent.killGraceSeconds` | `1`–`60` |
+| `agent.orphanTTLSeconds` | `1`–`604800` |
+
+The `agent.tmpfs.sizeLimit` must be a valid Kubernetes quantity. Unused Agent runtime settings are not range-validated when `agent.enabled=false` and no in-cluster Agent is created.
+
+## Advanced configuration
+
+`backend.extraEnv` and `backend.extraEnvFrom` expose OIDC, object storage, proxy, payment, and other upstream settings without a dedicated values block for each one. For example, using variable names supported by your upstream v1.9.2 configuration:
+
+```yaml
+backend:
+  extraEnv:
+    - name: CANVAS_OIDC_ISSUER
+      value: "https://id.example.com"
+    - name: CANVAS_OIDC_CLIENT_ID
+      value: "canvas"
+    - name: CANVAS_OIDC_REDIRECT_URL
+      value: "https://canvas.example.com/api/auth/oidc/callback"
+    - name: CANVAS_OIDC_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: canvas-oidc
+          key: client-secret
+```
+
+Use `backend.extraEnvFrom` for a Secret containing several environment variables. `extraEnv` entries are appended after the chart-managed backend environment and can override managed variables. Changing a Secret referenced by `extraEnv`, `extraEnvFrom`, or `existingSecret` does not itself change the pod template and does not automatically roll the workload; use a Secret-aware rollout controller or restart the affected Pods.
+
+Private model and MCP upstream access is restricted by default. Review `config.allowPrivateUpstreams`, and use `config.allowedPrivateUpstreamHosts` and `config.mcpAllowedPrivateHosts` only for explicitly trusted hosts. These allowlists contain exact hostnames only: no URL scheme, port, or path.
+
+## Ingress, WebSockets, SSE, and uploads
+
+The upstream web Nginx configuration already includes proxy handling for realtime WebSockets, task/event SSE streams, and large API uploads. The chart replaces only the upstream `backend:8080` Service hostname and preserves those proxy settings. Configure the Ingress controller's request-size and timeout limits for your deployment.
+
+For ingress-nginx, useful starting annotations are:
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "1024m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  hosts:
+    - canvas.example.com
+  tls:
+    - hosts:
+        - canvas.example.com
+      secretName: canvas-tls
+```
+
+Annotation keys and values must be strings, so quote numeric and boolean-looking values. These annotations are ingress-nginx-specific, not universal Ingress semantics. Other controllers have equivalent settings.
+
+TLS may terminate at the Ingress controller or at an external load balancer. Even when TLS is terminated outside this Ingress, set `config.publicBaseURL` and `config.corsOrigins` to the exact public HTTPS origin so generated media URLs and browser origin checks remain correct.
+
+## Persistence and backup
+
+The backend stores uploaded media, backups, and the settings key in `/data`. The settings key protects sensitive configuration; losing it can make restored database secrets unreadable. Back up `/data` together with PostgreSQL and protect the backup copies as sensitive data.
+
+Default backend storage is:
+
+```yaml
+persistence:
+  data:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+```
+
+- `enabled=true` with empty `existingClaim` creates `<fullname>-data`.
+- `existingClaim` uses an existing PVC and skips creation.
+- `storageClass=""` uses the cluster's default StorageClass.
+- `enabled=false` mounts an ephemeral `emptyDir` at `/data`, suitable only for testing; data is lost when the Pod is replaced.
+
+The backend runs as UID/GID `1000` with `fsGroup: 1000`. Verify that the StorageClass and volume permissions allow that user to write a fresh volume. The backend is limited to exactly one replica and uses `Recreate` because `/data` is local and the Agent bridge is Pod-specific. Its default 660-second termination grace period covers the configured 10-minute shutdown timeout and migration waiting.
+
+PostgreSQL and Redis persistence are controlled by `postgresql.primary.persistence` and `redis.master.persistence`; both default to enabled with `8Gi` volumes. Redis is configured with AOF enabled (`appendonly yes`) and RDB disabled (`save ""`) to match upstream durability settings. Test PostgreSQL, Redis where relevant, and `/data` restores before relying on your backup procedure. Back up before upgrades, uninstall, or manual claim deletion, and review the StorageClass reclaim policy.
+
+## Migrations and upgrades
+
+The backend starts with `CANVAS_AUTO_MIGRATE=false`. Schema changes are applied explicitly:
+
+1. The migration Job's `wait-for-database` init container runs `migrate-schema status` until PostgreSQL is reachable, retrying every five seconds.
+2. The main migration container runs `migrate-schema up`.
+3. The backend's `wait-for-migration` init container runs `migrate-schema verify` until the schema is current. Only then does the main backend start.
+
+The Job is named `<fullname>-migrate-<10-lowercase-hex-characters>`. Its hash is derived from the release revision, chart and backend image, migration settings, ServiceAccount, pull Secrets, scheduling settings, and the database Secret reference. It contains no raw database URL or password. This deterministic, content-sensitive naming is GitOps-friendly and avoids changing a Job's immutable Pod template in place.
+
+With the default `migrate.ttlSecondsAfterFinished: null`, Kubernetes does not TTL-delete the current Job, so it remains inspectable after completion or failure unless manually deleted. Long-term retention across upgrades is not guaranteed: a later Helm upgrade can remove an old hash-named Job that is absent from the new manifest, and uninstall deletes release resources. Export Job logs and status before a later upgrade if you need to retain them.
+
+To opt into Kubernetes TTL cleanup:
+
+```yaml
+migrate:
+  ttlSecondsAfterFinished: 86400
+```
+
+`migrate.backoffLimit` defaults to `3`, and `migrate.activeDeadlineSeconds` defaults to `1800`; the deadline also bounds database waiting. Review upstream release notes and back up both PostgreSQL and `/data` before upgrading. Chart version `0.1.0` and application version `1.9.2` are independent: a chart-only upgrade does not necessarily change the application image.
+
+## Images and registry mirrors
+
+The application images are:
+
+- `images.web.repository`, default `ghcr.io/ddcat-ai/open-ai-canvas-web`;
+- `images.backend.repository`, default `ghcr.io/ddcat-ai/open-ai-canvas-backend`;
+- `images.agent.repository`, default `ghcr.io/ddcat-ai/open-ai-canvas-yingce-agent`.
+
+Each has a matching `images.<component>.tag`. An empty tag falls back to `Chart.yaml` appVersion. `images.pullPolicy` defaults to `IfNotPresent`, and `imagePullSecrets` can supply registry credentials to application and migration Pods.
+
+The pinned dependencies are:
+
+| Subchart | Chart version | Application version |
+| --- | --- | --- |
+| Bitnami PostgreSQL | `16.7.27` | `17.6.0` |
+| Bitnami Redis | `20.13.4` | `7.4.3` |
+
+Their `image.registry`, `image.repository`, and `image.tag` values can be overridden for a private registry or a validated mirror/digest tag. Database image availability and specific Bitnami tag retention were not verified from this chart's development environment; confirm that your registry can serve the selected images before installation.
+
+## Values overview
+
+See [`values.yaml`](values.yaml) for every default and inline comment.
+
+| Key | Purpose |
+| --- | --- |
+| `nameOverride`, `fullnameOverride` | Application resource naming; rendered fullname must be at most 40 characters |
+| `images.*`, `imagePullSecrets` | Application repositories, tags, pull policy, and registry credentials |
+| `serviceAccount.*` | Create or reuse the ServiceAccount and optional annotations |
+| `config.*` | Public URL, CORS, registration, private-upstream hosts, provider plugins, concurrency, shutdown, and logging |
+| `secrets.*` | Direct database/Redis URLs and Agent token, or one externally managed Secret |
+| `postgresql.*` / `redis.*` | Bundled subchart enablement, credentials, host/port overrides, and persistence |
+| `persistence.data.*` | Backend `/data` PVC, existing claim, storage class, access mode, and size |
+| `migrate.*` | Retries, active deadline, TTL, and migration resources |
+| `web.*` | Replicas, Service type/nodePort/annotations, resources, and extra environment |
+| `backend.*` | Singleton backend, graceful shutdown, resources, and advanced environment |
+| `agent.*` | Mode, external URL, bridge host, runtime limits, tmpfs, resources, and extra environment |
+| `nodeSelector`, `tolerations`, `affinity` | Scheduling for application and migration Pods |
+| `ingress.*` | Enablement, class, string annotations, validated hosts, and TLS |
+
+## Verification scope
+
+The chart's CI configuration runs `helm lint` and renders with Kubernetes `1.32.0` schemas for `kubeconform`. Local verification for the initial chart also covers external Secret mode, direct external PostgreSQL/Redis URLs, external and embedded Agent modes, URL escaping for reserved credential characters, Ingress and NodePort rendering, and representative fail-fast validation for malformed values.
+
+No live Kubernetes cluster was available during this work. Therefore, no live-cluster installation, database migration, container image pull, or browser end-to-end test is claimed. Successful rendering and schema validation do not verify upstream runtime behavior, image availability, backup restorability, or Ingress-controller-specific streaming behavior.
