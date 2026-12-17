@@ -74,6 +74,8 @@ secrets:
 
 postgresql:
   enabled: true
+  # Empty derives the host from subchart naming. Set it for another Service.
+  host: ""
   architecture: standalone
   auth:
     database: open_ai_canvas
@@ -83,12 +85,14 @@ postgresql:
     persistence:
       enabled: true
       size: 8Gi
-  service:
-    ports:
-      postgresql: 5432
+    service:
+      ports:
+        postgresql: 5432
 
 redis:
   enabled: true
+  # Empty derives the master host from subchart naming. Set it for another Service.
+  host: ""
   architecture: standalone
   auth:
     password: ""
@@ -200,7 +204,7 @@ Each image's empty `tag` falls back to `.Chart.AppVersion`. Scheduling uses only
 
 ### 4.1 Names and labels
 
-Use the standard `name`, `fullname`, `chart`, `labels`, and `selectorLabels` helpers. Component labels are added to selectors. The rendered parent fullname must not exceed 48 characters, leaving room for derived Service and Job names within Kubernetes' 63-character label limit.
+Use the standard `name`, `fullname`, `chart`, `labels`, and `selectorLabels` helpers. Component labels are added to selectors. The rendered parent fullname must not exceed 40 characters, leaving room for derived Service names and a 10-digit release revision in `<fullname>-migrate-<revision>` within Kubernetes' 63-character label limit.
 
 The ServiceAccount is created by default, automounts no API token, and can be replaced with `serviceAccount.name`.
 
@@ -239,13 +243,13 @@ redis://:<escaped password>@<host>:<port>/0
 
 User, password, and database path components are URL-escaped. The helper converts query escaping's `+` representation of spaces to `%20` so credentials containing spaces round-trip correctly. CI includes a reserved-character password render check.
 
-The bundled PostgreSQL host follows the subchart's `nameOverride`/`fullnameOverride` naming behavior: `<release>-postgresql` by default. Redis uses the corresponding master host, `<release>-redis-master` by default. Service ports come from the subchart values shown above. External URLs are used verbatim and may include their own TLS and database parameters.
+The bundled PostgreSQL and Redis host helpers honor each subchart's `nameOverride` and `fullnameOverride`, matching the subcharts' release-name containment behavior. Their usual defaults are `<release>-postgresql` and `<release>-redis-master`. `postgresql.host` and `redis.host` provide explicit escape hatches when another Service is used. Service ports come from `postgresql.primary.service.ports.postgresql` and `redis.master.service.ports.redis`. External URLs are used verbatim and may include their own TLS and database parameters.
 
 ### 4.3 Persistent data
 
 `persistence.data.enabled=true` creates `<fullname>-data` unless `existingClaim` is set. The default access mode is `ReadWriteOnce`. If `enabled=false`, the backend uses an `emptyDir` mounted at `/data`; this is explicitly ephemeral and is suitable only for testing.
 
-The backend Pod uses `Recreate`, `terminationGracePeriodSeconds: 660`, and `CANVAS_SHUTDOWN_TIMEOUT=10m` by default. Its pod security context sets `runAsNonRoot: true`, `fsGroup: 1000`, and `seccompProfile.type: RuntimeDefault`; the container sets `allowPrivilegeEscalation: false` and drops all Linux capabilities. The image already runs as its unprivileged `app` user, and `fsGroup` allows that user to write a freshly mounted volume. `readOnlyRootFilesystem` is not enabled for backend in v1 because upstream does not document all of its write paths.
+The backend Pod uses `Recreate`, `terminationGracePeriodSeconds: 660`, and `CANVAS_SHUTDOWN_TIMEOUT=10m` by default. Its pod security context sets `runAsNonRoot: true`, `runAsUser: 1000`, `runAsGroup: 1000`, `fsGroup: 1000`, and `seccompProfile.type: RuntimeDefault`; each container sets `allowPrivilegeEscalation: false` and drops all Linux capabilities. Explicit UID/GID 1000 avoids depending on the distro-assigned UID of the image's `app` user and makes a freshly mounted `/data` volume writable. `readOnlyRootFilesystem` is not enabled for backend in v1 because upstream does not document all of its write paths.
 
 ### 4.4 Web Deployment and Service
 
@@ -339,7 +343,7 @@ Validation aggregates all detected problems and fails rendering with actionable 
 
 Rules:
 
-1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 48 characters.
+1. `fullname` matches `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` and is at most 40 characters.
 2. `backend.replicaCount` is exactly 1.
 3. `web.replicaCount` is a positive integer.
 4. When `agent.enabled=true`, `agent.replicaCount` is exactly 1.
