@@ -1,0 +1,144 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oac.fullname" . }}-backend
+  labels:
+    {{- include "oac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oac.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "oac.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "oac.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.backend.terminationGracePeriodSeconds }}
+      {{- include "oac.imagePullSecrets" . | nindent 6 }}
+      {{- include "oac.scheduling" . | nindent 6 }}
+      securityContext:
+        {{- include "oac.podSecurityContext" . | nindent 8 }}
+      initContainers:
+        - name: publish-web-assets
+          image: {{ include "oac.image" (dict "root" . "component" "web") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - cp -R /opt/canvas-release/. /srv/web/
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: web-assets
+              mountPath: /srv/web
+        - name: wait-for-migration
+          image: {{ include "oac.image" (dict "root" . "component" "backend") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              until migrate-schema verify; do
+                echo "schema is not current or PostgreSQL is unavailable; retrying in 5s"
+                sleep 5
+              done
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+          env:
+            - name: CANVAS_DATABASE_DRIVER
+              value: postgres
+            {{- include "oac.databaseEnv" . | nindent 12 }}
+      containers:
+        - name: backend
+          image: {{ include "oac.image" (dict "root" . "component" "backend") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "oac.fullname" . }}-config
+            {{- with .Values.backend.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            - name: CANVAS_DATABASE_DRIVER
+              value: postgres
+            - name: CANVAS_AUTO_MIGRATE
+              value: "false"
+            - name: CANVAS_BACKEND_DATA_DIR
+              value: /data
+            - name: CANVAS_BACKEND_ADDR
+              value: ":8080"
+            - name: CANVAS_WEB_INDEX_PATH
+              value: /srv/web/index.html
+            - name: GIN_MODE
+              value: release
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            {{- include "oac.databaseEnv" . | nindent 12 }}
+            {{- include "oac.redisEnv" . | nindent 12 }}
+            {{- if include "oac.agentConfigured" . }}
+            - name: YINGCE_AGENT_URL
+              value: {{ include "oac.agentUrl" . | quote }}
+            - name: YINGCE_AGENT_BRIDGE_HOST
+              value: {{ .Values.agent.bridgeHost | default "$(POD_IP)" | quote }}
+            {{- include "oac.agentTokenEnv" . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.backend.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /api/health/startup
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: web-assets
+              mountPath: /srv/web
+              readOnly: true
+      volumes:
+        - name: web-assets
+          emptyDir: {}
+        - name: data
+          {{- if .Values.persistence.data.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "oac.dataClaimName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
