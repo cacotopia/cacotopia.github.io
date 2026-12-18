@@ -4,7 +4,9 @@ maintainers:
     url: https://raulpatel.com
 apiVersion: v2
 appVersion: 0.121.1
-version: 1.1.5
+version: 1.1.6
+# autoscaling/v2 HPA 与 networking.k8s.io/v1 Ingress 要求 Kubernetes >= 1.23
+kubeVersion: ">=1.23-0"
 description: CrewAI Enterprise Helm Chart - Deploy AI agent workflows to Kubernetes
 home: https://github.com/FeLiNa22/homeserver/tree/main/charts/crewai
 icon: https://raulpatel.com/images/raul.svg
