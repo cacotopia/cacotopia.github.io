@@ -1,0 +1,19 @@
+{{- if and (kindIs "map" .Values.agent) .Values.agent.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oac.fullname" . }}-agent
+  labels:
+    {{- include "oac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "oac.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+      protocol: TCP
+{{- end }}

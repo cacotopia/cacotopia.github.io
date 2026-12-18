@@ -1,0 +1,28 @@
+apiVersion: v2
+name: open-ai-canvas
+description: Open AI Canvas (影策) AI film and short-drama creation platform
+type: application
+version: 0.1.0
+# Upstream Git tag v1.9.2 publishes image tag 1.9.2 (without the leading v).
+appVersion: "1.9.2"
+kubeVersion: ">=1.27-0"
+home: https://github.com/ddcat-ai/open-ai-canvas
+sources:
+  - https://github.com/ddcat-ai/open-ai-canvas
+maintainers:
+  - name: cacotopia
+    url: https://github.com/cacotopia
+keywords:
+  - open-ai-canvas
+  - yingce
+  - ai-video
+  - generative-ai
+dependencies:
+  - name: postgresql
+    version: 16.7.27
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: 20.13.4
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
