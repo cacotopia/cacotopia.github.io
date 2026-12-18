@@ -1784,6 +1784,38 @@ entries:
     urls:
     - https://cacotopia.github.io/charts/omnara-0.1.0.tgz
     version: 0.1.0
+  open-ai-canvas:
+  - apiVersion: v2
+    appVersion: 1.9.2
+    created: "2026-12-18T03:58:46.371060894Z"
+    dependencies:
+    - condition: postgresql.enabled
+      name: postgresql
+      repository: https://charts.bitnami.com/bitnami
+      version: 16.7.27
+    - condition: redis.enabled
+      name: redis
+      repository: https://charts.bitnami.com/bitnami
+      version: 20.13.4
+    description: Open AI Canvas (影策) AI film and short-drama creation platform
+    digest: a21c614ee6eca31956a3d2d5bdbdc6229b472db62a193b836377d6192a5ba5fc
+    home: https://github.com/ddcat-ai/open-ai-canvas
+    keywords:
+    - open-ai-canvas
+    - yingce
+    - ai-video
+    - generative-ai
+    kubeVersion: '>=1.27-0'
+    maintainers:
+    - name: cacotopia
+      url: https://github.com/cacotopia
+    name: open-ai-canvas
+    sources:
+    - https://github.com/ddcat-ai/open-ai-canvas
+    type: application
+    urls:
+    - https://cacotopia.github.io/charts/open-ai-canvas-0.1.0.tgz
+    version: 0.1.0
   openclaw:
   - apiVersion: v2
     appVersion: 2026.2.22
@@ -2412,4 +2444,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-09T14:39:40.524682805Z"
+generated: "2026-12-18T03:58:46.358613921Z"
