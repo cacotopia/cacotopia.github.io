@@ -1,0 +1,133 @@
+{{- define "loomagent.validateValues" -}}
+{{- $errors := list -}}
+{{- $fullname := include "loomagent.fullname" . -}}
+
+{{- if gt (len $fullname) 48 -}}
+{{- $errors = append $errors "release fullname must be at most 48 characters so component names stay below 63 characters; use fullnameOverride or a shorter release name" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $fullname) -}}
+{{- $errors = append $errors "nameOverride/fullnameOverride and release name must produce a lowercase DNS label containing only a-z, 0-9 and '-'" -}}
+{{- end -}}
+
+{{- if not .Values.images.backend.repository -}}
+{{- $errors = append $errors "images.backend.repository is required; build and push the upstream backend image first" -}}
+{{- end -}}
+{{- if not .Values.images.frontend.repository -}}
+{{- $errors = append $errors "images.frontend.repository is required; build and push the upstream frontend image first" -}}
+{{- end -}}
+
+{{- if not .Values.secrets.existingSecret -}}
+{{- if not .Values.secrets.mysqlPassword -}}
+{{- $errors = append $errors "secrets.mysqlPassword is required unless secrets.existingSecret is set" -}}
+{{- end -}}
+{{- if not .Values.secrets.redisPassword -}}
+{{- $errors = append $errors "secrets.redisPassword is required unless secrets.existingSecret is set" -}}
+{{- end -}}
+{{- if not .Values.secrets.minioRootUser -}}
+{{- $errors = append $errors "secrets.minioRootUser is required unless secrets.existingSecret is set" -}}
+{{- else if lt (len .Values.secrets.minioRootUser) 3 -}}
+{{- $errors = append $errors "secrets.minioRootUser must contain at least 3 characters for MinIO" -}}
+{{- end -}}
+{{- if not .Values.secrets.minioRootPassword -}}
+{{- $errors = append $errors "secrets.minioRootPassword is required unless secrets.existingSecret is set" -}}
+{{- else if lt (len .Values.secrets.minioRootPassword) 8 -}}
+{{- $errors = append $errors "secrets.minioRootPassword must contain at least 8 characters for MinIO" -}}
+{{- end -}}
+{{- end -}}
+
+{{- if .Values.mysql.enabled -}}
+{{- if ne .Values.mysql.username "root" -}}
+{{- $errors = append $errors "the bundled MySQL Deployment currently supports only mysql.username=root; use mysql.enabled=false for an external non-root account" -}}
+{{- end -}}
+{{- else if not .Values.mysql.host -}}
+{{- $errors = append $errors "mysql.host is required when mysql.enabled=false" -}}
+{{- end -}}
+{{- if not .Values.mysql.database -}}
+{{- $errors = append $errors "mysql.database must not be empty" -}}
+{{- else if not (regexMatch "^[A-Za-z0-9_-]+$" .Values.mysql.database) -}}
+{{- $errors = append $errors "mysql.database may contain only letters, digits, '_' and '-'" -}}
+{{- end -}}
+{{- if not .Values.mysql.username -}}
+{{- $errors = append $errors "mysql.username must not be empty" -}}
+{{- end -}}
+
+{{- if and (not .Values.redis.enabled) (not .Values.redis.host) -}}
+{{- $errors = append $errors "redis.host is required when redis.enabled=false" -}}
+{{- end -}}
+{{- if and (not .Values.qdrant.enabled) (not .Values.qdrant.host) -}}
+{{- $errors = append $errors "qdrant.host is required when qdrant.enabled=false" -}}
+{{- end -}}
+{{- if and (not .Values.minio.enabled) (not .Values.minio.endpoint) -}}
+{{- $errors = append $errors "minio.endpoint is required when minio.enabled=false" -}}
+{{- else if not .Values.minio.enabled -}}
+{{- if not (or (hasPrefix "http://" .Values.minio.endpoint) (hasPrefix "https://" .Values.minio.endpoint)) -}}
+{{- $errors = append $errors "minio.endpoint must start with http:// or https://" -}}
+{{- end -}}
+{{- end -}}
+{{- if not .Values.minio.bucket -}}
+{{- $errors = append $errors "minio.bucket must not be empty" -}}
+{{- end -}}
+
+{{- if ne (int .Values.backend.replicaCount) 1 -}}
+{{- $errors = append $errors "backend.replicaCount must remain 1; the chart does not yet support horizontal backend scaling" -}}
+{{- end -}}
+
+{{- if .Values.backend.sandbox.mountDockerSocket -}}
+{{- if not .Values.backend.sandbox.enabled -}}
+{{- $errors = append $errors "backend.sandbox.mountDockerSocket=true requires backend.sandbox.enabled=true" -}}
+{{- end -}}
+{{- if .Values.backend.sandbox.dockerHost -}}
+{{- $errors = append $errors "set only one of backend.sandbox.mountDockerSocket and backend.sandbox.dockerHost" -}}
+{{- end -}}
+{{- if not .Values.backend.sandbox.dockerSocketPath -}}
+{{- $errors = append $errors "backend.sandbox.dockerSocketPath must not be empty when mountDockerSocket=true" -}}
+{{- end -}}
+{{- else if .Values.backend.sandbox.enabled -}}
+{{- if not .Values.backend.sandbox.dockerHost -}}
+{{- $errors = append $errors "sandbox.enabled=true requires either sandbox.dockerHost or sandbox.mountDockerSocket=true" -}}
+{{- end -}}
+{{- end -}}
+
+{{- if not (has .Values.service.type (list "ClusterIP" "NodePort" "LoadBalancer")) -}}
+{{- $errors = append $errors "service.type must be ClusterIP, NodePort or LoadBalancer" -}}
+{{- end -}}
+
+{{- if .Values.ingress.enabled -}}
+{{- if not .Values.ingress.hosts -}}
+{{- $errors = append $errors "ingress.hosts must contain at least one hostname when ingress.enabled=true" -}}
+{{- end -}}
+{{- range $host := .Values.ingress.hosts -}}
+{{- if not (regexMatch "^(\\*\\.)?[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $host) -}}
+{{- $errors = append $errors (printf "invalid ingress hostname %q; use a DNS name or a single leading wildcard label, without scheme, port or path" $host) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- range $key := list "mysql" "redis" "minio" "qdrant" "backendData" "backendLogs" -}}
+{{- $persistence := index $.Values.persistence $key -}}
+{{- $serviceEnabled := true -}}
+{{- if has $key (list "mysql" "redis" "minio" "qdrant") -}}
+{{- $serviceEnabled = index $.Values $key "enabled" -}}
+{{- end -}}
+{{- if and $serviceEnabled $persistence.enabled (not $persistence.existingClaim) -}}
+{{- if not $persistence.accessMode -}}
+{{- $errors = append $errors (printf "persistence.%s.accessMode must not be empty" $key) -}}
+{{- end -}}
+{{- if not $persistence.size -}}
+{{- $errors = append $errors (printf "persistence.%s.size must not be empty" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- range $name, $port := dict "mysql.port" .Values.mysql.port "redis.port" .Values.redis.port "qdrant.port" .Values.qdrant.port "minio.apiPort" .Values.minio.apiPort "minio.consolePort" .Values.minio.consolePort "backend.service.port" .Values.backend.service.port "service.port" .Values.service.port -}}
+{{- $portNumber := int $port -}}
+{{- if or (lt $portNumber 1) (gt $portNumber 65535) -}}
+{{- $errors = append $errors (printf "%s must be an integer between 1 and 65535" $name) -}}
+{{- end -}}
+{{- end -}}
+
+{{- if $errors -}}
+{{- fail (printf "LoomAgent values are invalid:\n- %s" (join "\n- " $errors)) -}}
+{{- end -}}
+{{- end -}}
+{{- include "loomagent.validateValues" . -}}

@@ -1,0 +1,37 @@
+{{- $root := . -}}
+{{- range $item := list
+  (dict "key" "mysql" "suffix" "mysql" "component" "mysql")
+  (dict "key" "redis" "suffix" "redis" "component" "redis")
+  (dict "key" "minio" "suffix" "minio" "component" "minio")
+  (dict "key" "qdrant" "suffix" "qdrant" "component" "qdrant")
+  (dict "key" "backendData" "suffix" "backend-data" "component" "backend")
+  (dict "key" "backendLogs" "suffix" "backend-logs" "component" "backend")
+-}}
+{{- $persistence := index $root.Values.persistence $item.key -}}
+{{- $serviceEnabled := true -}}
+{{- if has $item.key (list "mysql" "redis" "minio" "qdrant") -}}
+{{- $serviceEnabled = index $root.Values $item.key "enabled" -}}
+{{- end -}}
+{{- if and $serviceEnabled $persistence.enabled (not $persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "loomagent.claimName" (dict "root" $root "component" $item.key "suffix" $item.suffix) }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" $root "component" $item.component) | nindent 4 }}
+  {{- if $root.Values.persistence.keep }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes:
+    - {{ $persistence.accessMode | quote }}
+  {{- with $persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $persistence.size | quote }}
+{{- end }}
+{{- end }}

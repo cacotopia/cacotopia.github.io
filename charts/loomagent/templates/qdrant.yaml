@@ -1,0 +1,94 @@
+{{- if .Values.qdrant.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "loomagent.qdrantName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "qdrant") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "loomagent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: qdrant
+  template:
+    metadata:
+      labels:
+        {{- include "loomagent.componentLabels" (dict "root" . "component" "qdrant") | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include "loomagent.secretChecksum" . | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "loomagent.imagePullSecrets" . | nindent 6 }}
+      {{- include "loomagent.podSecurityContext" . | nindent 6 }}
+      {{- include "loomagent.scheduling" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: qdrant
+          image: {{ include "loomagent.image" (dict "root" . "component" "qdrant") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- if or .Values.secrets.existingSecret .Values.secrets.qdrantApiKey }}
+          env:
+            - name: QDRANT__SERVICE__API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loomagent.secretName" . }}
+                  key: qdrant-api-key
+                  optional: true
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 6333
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.qdrant.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /qdrant/storage
+      volumes:
+        - name: data
+          {{- if .Values.persistence.qdrant.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "loomagent.claimName" (dict "root" . "component" "qdrant" "suffix" "qdrant") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loomagent.qdrantName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "qdrant") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "loomagent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: qdrant
+  ports:
+    - name: http
+      port: {{ .Values.qdrant.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
