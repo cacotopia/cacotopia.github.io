@@ -970,6 +970,30 @@ entries:
     urls:
     - https://cacotopia.github.io/charts/langbot-0.1.0.tgz
     version: 0.1.0
+  loomagent:
+  - apiVersion: v2
+    appVersion: 1.1.3
+    created: "2026-12-19T02:51:42.609943814Z"
+    description: LoomAgent enterprise agent development and governance platform
+    digest: bf835369f69417be56fa3ff6aefdb622355f39b5414fbb0a55963958253c306c
+    home: https://loomagent.net/
+    keywords:
+    - loomagent
+    - ai-agent
+    - llm
+    - knowledge-base
+    - self-hosted
+    kubeVersion: '>=1.27-0'
+    maintainers:
+    - name: cacotopia
+      url: https://github.com/cacotopia
+    name: loomagent
+    sources:
+    - https://gitee.com/mtour/loom-agent
+    type: application
+    urls:
+    - https://cacotopia.github.io/charts/loomagent-0.1.0.tgz
+    version: 0.1.0
   mdb:
   - apiVersion: v1
     appVersion: 1.0.0
@@ -2444,4 +2468,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-18T03:58:46.358613921Z"
+generated: "2026-12-19T02:51:42.606790727Z"
