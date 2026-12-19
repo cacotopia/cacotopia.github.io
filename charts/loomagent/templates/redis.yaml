@@ -1,0 +1,104 @@
+{{- if .Values.redis.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "loomagent.redisName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "redis") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "loomagent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        {{- include "loomagent.componentLabels" (dict "root" . "component" "redis") | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include "loomagent.secretChecksum" . | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "loomagent.imagePullSecrets" . | nindent 6 }}
+      {{- include "loomagent.podSecurityContext" . | nindent 6 }}
+      {{- include "loomagent.scheduling" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ include "loomagent.image" (dict "root" . "component" "redis") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - redis-server
+          args:
+            - --requirepass
+            - $(REDIS_PASSWORD)
+            - --appendonly
+            - "yes"
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loomagent.secretName" . }}
+                  key: redis-password
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'test "$(redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping)" = "PONG"'
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'test "$(redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping)" = "PONG"'
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'test "$(redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping)" = "PONG"'
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          {{- if .Values.persistence.redis.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "loomagent.claimName" (dict "root" . "component" "redis" "suffix" "redis") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loomagent.redisName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "redis") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "loomagent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+  ports:
+    - name: redis
+      port: {{ .Values.redis.port }}
+      targetPort: redis
+      protocol: TCP
+{{- end }}
