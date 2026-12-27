@@ -110,12 +110,12 @@ initContainers: []
   #   command: ['sh', '-c', 'echo "this is an init container"']
 
 service:
-  type: LoadBalancer
+  type: ClusterIP
   port: 8000
   nodePort: ""
 
 ingress:
-  enabled: true
+  enabled: false
   className: ""
   annotations: {}
     # kubernetes.io/ingress.class: nginx
@@ -174,18 +174,33 @@ crewai:
 
 persistence:
   enabled: true
-  storageClass: "ceph-rbd"
+  # 留空使用集群默认 StorageClass；显式指定如 "standard"、"ceph-rbd"
+  storageClass: ""
+  annotations: {}
   existingClaim: ""
   accessMode: ReadWriteOnce
   size: 512Mi
   backup:
-    enabled: true
-    storageClass: "cephfs"
+    # 备份卷默认关闭：其 ReadWriteMany 要求支持 RWX 的 StorageClass，多数集群不具备
+    enabled: false
+    storageClass: ""
+    annotations: {}
     existingClaim: ""
     accessMode: ReadWriteMany
     size: 512Mi
   additionalVolumes: []
   additionalMounts: []
+
+## 健康检查。httpPath 留空时使用 TCP 探针（仅检测端口监听，不依赖应用是否有
+## /health 路由）；设置后改用 HTTP GET 探针。不确定应用健康端点时保持留空最稳妥。
+probes:
+  enabled: true
+  httpPath: ""
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+  startupFailureThreshold: 30
 
 
 ## @section ArgoCD Image Updater parameters
