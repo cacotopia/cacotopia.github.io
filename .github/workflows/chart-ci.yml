@@ -96,18 +96,22 @@ jobs:
               continue
             fi
 
-            # 渲染校验；存在 ci 测试值文件时一并传入
-            args=()
-            for f in "$d"ci/*.yaml; do
-              [ -f "$f" ] && args+=(-f "$f")
+            # 渲染校验：ci/ 下每个值文件是独立场景（如 sqlite-minimal 与 multireplica 互斥），
+            # 必须逐个渲染；合并进一次 release 会让后加载文件部分覆盖前者，产生伪组合。
+            # 固定 kube-version：helm template 默认按 1.20 渲染，会让 semverCompare
+            # 能力判断走旧 API（如 networking.k8s.io/v1beta1 Ingress）。
+            # kubeconform 校验原生 K8s 资源 schema；Velero/Flux 等 CRD 无内置 schema，忽略缺失类型
+            shopt -s nullglob
+            cifiles=("$d"ci/*.yaml)
+            [ ${#cifiles[@]} -eq 0 ] && cifiles=("")
+            for f in "${cifiles[@]}"; do
+              if [ -n "$f" ]; then
+                echo "    rendering with $f"
+                helm template --kube-version 1.32.0 "${name}-ci" "$d" -f "$f" | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
+              else
+                helm template --kube-version 1.32.0 "${name}-ci" "$d" | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
+              fi
             done
-
-            # 固定 kube-version：helm template 默认按 1.20 渲染，会让
-            # semverCompare 能力判断走旧 API（如 networking.k8s.io/v1beta1 Ingress）
-            # kubeconform 校验原生 K8s 资源 schema；
-            # Velero/Flux 等 CRD 无内置 schema，忽略缺失 schema 的类型
-            helm template --kube-version 1.32.0 "${name}-ci" "$d" "${args[@]}" \
-              | kubeconform -kubernetes-version 1.32.0 -ignore-missing-schemas -summary
             echo "    $name rendered and schema-validated OK"
           done
 
