@@ -1260,6 +1260,99 @@ entries:
     version: 1.0.0
   nacos:
   - apiVersion: v2
+    appVersion: 3.3.1
+    created: "2026-12-27T18:06:57.6955739+08:00"
+    dependencies:
+    - name: common
+      repository: file://../common
+      tags:
+      - bitnami-common
+      version: 2.x.x
+    - condition: mysql.enabled
+      name: mysql
+      repository: file://../mysql
+      version: 9.x.x
+    description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
+      and service management platform for building cloud native applications.
+    digest: 0d29e56d1db04503e40c48160bc41c32a1604e9c8f0e8f9eff6d4d39f959a5a8
+    home: https://nacos.io
+    icon: https://nacos.io/img/nacos_colorful.png
+    keywords:
+    - nacos
+    - dynamic service discovery
+    - configuration and service management platform
+    maintainers:
+    - email: cacotopia@126.com
+      name: cacotopia
+    name: nacos
+    sources:
+    - https://github.com/alibaba/nacos
+    urls:
+    - https://cacotopia.github.io/charts/nacos-2.1.14.tgz
+    version: 2.1.14
+  - apiVersion: v2
+    appVersion: 3.2.4
+    created: "2026-12-27T18:06:57.6924052+08:00"
+    dependencies:
+    - name: common
+      repository: file://../common
+      tags:
+      - bitnami-common
+      version: 2.x.x
+    - condition: mysql.enabled
+      name: mysql
+      repository: file://../mysql
+      version: 9.x.x
+    description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
+      and service management platform for building cloud native applications.
+    digest: 26cdad04f5ce283e4669dbd462a7c663cbb498949ac19d272b29ded47c1a2d38
+    home: https://nacos.io
+    icon: https://nacos.io/img/nacos_colorful.png
+    keywords:
+    - nacos
+    - dynamic service discovery
+    - configuration and service management platform
+    maintainers:
+    - email: cacotopia@126.com
+      name: cacotopia
+    name: nacos
+    sources:
+    - https://github.com/alibaba/nacos
+    urls:
+    - https://cacotopia.github.io/charts/nacos-2.1.13.tgz
+    version: 2.1.13
+  - apiVersion: v2
+    appVersion: 3.1.2
+    created: "2026-12-27T18:06:57.6887714+08:00"
+    dependencies:
+    - name: common
+      repository: file://../common
+      tags:
+      - bitnami-common
+      version: 2.x.x
+    - condition: mysql.enabled
+      name: mysql
+      repository: file://../mysql
+      version: 9.x.x
+    description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
+      and service management platform for building cloud native applications.
+    digest: b4de2fe9d84f57c26e4c78eb799859ce2cb5957bcd952680c42210581cc67f0f
+    home: https://nacos.io
+    icon: https://nacos.io/img/nacos_colorful.png
+    keywords:
+    - nacos
+    - dynamic service discovery
+    - configuration and service management platform
+    maintainers:
+    - email: cacotopia@126.com
+      name: cacotopia
+    name: nacos
+    sources:
+    - https://github.com/alibaba/nacos
+    urls:
+    - https://cacotopia.github.io/charts/nacos-2.1.12.tgz
+    version: 2.1.12
+  - apiVersion: v2
     appVersion: 2.1.0
     created: "2022-09-15T21:09:28.5998305+08:00"
     dependencies:
@@ -2468,4 +2561,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-19T02:51:42.606790727Z"
+generated: "2026-12-27T18:06:57.6846406+08:00"
