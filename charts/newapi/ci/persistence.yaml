@@ -1,0 +1,15 @@
+# Both volumes provisioned via volumeClaimTemplates
+database:
+  type: ""
+  host: ""
+redis:
+  host: ""
+dataVolume:
+  enabled: true
+  storageClass: "standard"
+  size: 20Gi
+logsVolume:
+  enabled: true
+  type: pvc
+  storageClass: "standard"
+  size: 5Gi

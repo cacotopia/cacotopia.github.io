@@ -1,0 +1,8 @@
+# CI 测试值:standalone 模式(修复前:强制 SPRING_DATASOURCE_PLATFORM=mysql + 3 节点 NACOS_SERVERS,起不来)
+mode: standalone
+replicaCount: 1
+mysql:
+  enabled: false
+# initDB 保持 true,验证 standalone(derby)下模板自动跳过 Job
+initDB:
+  enabled: true

@@ -1,0 +1,6 @@
+dependencies:
+- name: common
+  repository: file://../common
+  version: 2.31.3
+digest: sha256:ea1d34a50d94b09ee056704ebcf22e4908874067687af3ababd9523f71275c9f
+generated: "2026-12-27T16:44:46.2864375+08:00"

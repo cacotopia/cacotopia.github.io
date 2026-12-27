@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "common.names.fullname" . }}-test
+  labels: {{- include "common.labels.standard" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test-success
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  {{- include "nacos.imagePullSecrets" . | nindent 2 }}
+  containers:
+  {{- /* 修复:原实现用 nginx:latest 跑 curl 且不带断言,任意 HTTP 应答(含 404)都判过。
+         现改为固定 tag 的 curl 镜像、curl -f 断言、最多重试 30 次等待就绪,
+         探测路径/端口与 workload readinessProbe 保持一致 */}}
+  - name: {{ .Release.Name }}-test
+    image: curlimages/curl:8.10.1
+    imagePullPolicy: IfNotPresent
+    command: ["sh", "-c"]
+    args:
+      - |
+        set -eu
+        url="http://$NACOS_SERVICE_HOST:$NACOS_HTTP_PORT{{ .Values.healthCheck.readinessProbe.httpPath }}"
+        echo "Probing $url"
+        for i in $(seq 1 30); do
+          if curl -fsS -m 10 -o /dev/null "$url"; then
+            echo "OK"
+            exit 0
+          fi
+          echo "attempt $i failed, retrying in 10s"
+          sleep 10
+        done
+        echo "timed out waiting for $url"
+        exit 1
+    env:
+    - name: NACOS_HTTP_PORT
+      value: {{ .Values.service.ports.http.port | quote }}
+    - name: NACOS_SERVICE_HOST
+      value: {{ include "common.names.fullname" . }}
+  restartPolicy: Never

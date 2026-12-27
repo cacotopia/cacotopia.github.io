@@ -1,0 +1,10 @@
+# CI 测试值:Ingress 路径(上游因 common 升级丢失 supportsPathType/supportsIngressClassname
+# helper,ingress.enabled=true 时渲染报错;2.1.10 真实安装踩过坑,此组合永久锁进门禁)
+ingress:
+  enabled: true
+  hostname: nacos.ci.example.com
+  ingressClassName: nginx
+  path: /
+  pathType: Prefix
+  tls: true
+  selfSigned: true

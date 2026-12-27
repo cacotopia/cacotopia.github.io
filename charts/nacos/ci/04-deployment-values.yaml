@@ -1,0 +1,7 @@
+# CI 测试值:Deployment 工作负载(仅允许搭配 standalone;并验证 PVC 渲染路径)
+mode: standalone
+statefulset:
+  enabled: false
+persistence:
+  enabled: true
+  storageClass: "ci-storage"

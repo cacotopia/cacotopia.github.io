@@ -1,0 +1,231 @@
+# new-api Helm Chart Values
+# Upstream docs: https://docs.newapi.ai/en/docs/installation/deployment-method
+
+# -- Image configuration
+image:
+  registry: ""  # Leave empty for Docker Hub, or set a private registry (e.g. gcr.io/my-project)
+  repository: calciumion/new-api
+  # Empty means Chart.appVersion (recommended); pin to override
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+  # - name: registry-secret-name
+
+nameOverride: ""
+fullnameOverride: ""
+
+# -- Replica count. Values > 1 require an external database and sessionSecret
+# (enforced at render time); each replica must share the same SQL_DSN.
+replicaCount: 1
+
+# -- Multi-node topology, maps to the upstream NODE_TYPE variable.
+# "" uses the upstream default (master); set to "slave" for secondary nodes.
+nodeType: ""
+# -- FRONTEND_BASE_URL: slave nodes redirect unmatched routes here.
+frontendBaseUrl: ""
+
+# -- Credentials and secrets.
+# By default the chart creates a Secret from the inline values below.
+# Set existingSecret to manage the Secret yourself (e.g. External Secrets);
+# it must contain the keys listed in secretKeys for every enabled feature.
+auth:
+  existingSecret: ""
+  # Inline values, only used when existingSecret is empty
+  sessionSecret: ""    # SESSION_SECRET, required for replicaCount > 1 (openssl rand -hex 32)
+  cryptoSecret: ""     # CRYPTO_SECRET, defaults to SESSION_SECRET upstream when empty
+  databasePassword: ""
+  redisPassword: ""
+  # Key names expected inside an existing Secret
+  secretKeys:
+    SQL_DSN: SQL_DSN
+    REDIS_CONN_STRING: REDIS_CONN_STRING
+    SESSION_SECRET: SESSION_SECRET
+    CRYPTO_SECRET: CRYPTO_SECRET
+    LOG_SQL_DSN: LOG_SQL_DSN
+
+# -- Database configuration.
+# type "" (or host empty) => SQLite on the data volume, single replica only.
+# PostgreSQL is the upstream-recommended production database.
+database:
+  type: postgresql  # postgresql | mysql | "" (SQLite)
+  host: ""          # Required for postgresql/mysql
+  port: 5432        # 5432 for PostgreSQL, 3306 for MySQL
+  name: "new-api"
+  username: ""
+  # Password lives in auth.databasePassword
+  # Optional separate database for the log table (LOG_SQL_DSN), full DSN URI
+  logDsn: ""
+
+# -- Redis configuration. Upstream supports running without Redis:
+# leave host empty to disable (rate limits then stay in pod memory).
+# A non-empty host whose Ping fails makes the container exit at startup,
+# so the chart only renders REDIS_CONN_STRING when host is set.
+redis:
+  host: ""
+  port: 6379
+  db: 0  # Redis database index (0-15)
+  # Password lives in auth.redisPassword
+  poolSize: ""  # REDIS_POOL_SIZE, upstream default 10
+
+# -- Static environment variables. Everything else can be passed via extraEnv.
+env:
+  TZ: "Asia/Shanghai"
+  ERROR_LOG_ENABLED: "true"
+  BATCH_UPDATE_ENABLED: "true"
+
+# -- Raw extra environment variables, rendered as-is
+extraEnv: []
+  # - name: STREAMING_TIMEOUT
+  #   value: "120"
+  # - name: RELAY_TIMEOUT
+  #   value: "60"
+  # - name: TRUSTED_PROXIES
+  #   value: "10.0.0.0/8"
+
+# -- Extra envFrom sources (secrets/configmaps managed outside this chart)
+extraEnvFrom: []
+  # - secretRef:
+  #     name: my-extra-secret
+
+service:
+  type: ClusterIP  # ClusterIP | NodePort | LoadBalancer
+  port: 3000
+  nodePort: ""    # Only used when type is NodePort
+  annotations: {}
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""  # Empty => auto-generated
+  # The app does not call the Kubernetes API
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# -- Pod-level security context. The upstream image runs as root by default;
+# fsGroup makes the mounted /data and /app/logs volumes writable for UID 1000.
+podSecurityContext:
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+# -- Container-level security context
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true  # /tmp, /data and /app/logs are mounted writable
+  runAsNonRoot: true
+  runAsUser: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Resource requests/limits. No memory limit by default: Go spikes on large
+# request bodies can otherwise trigger OOMKills.
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  # limits:
+  #   cpu: "1"
+  #   memory: "512Mi"
+
+nodeSelector: {}
+tolerations: []
+# -- Override entirely to disable the default hostname anti-affinity
+affinity: {}
+
+# -- Probes. /api/status is the only unauthenticated health endpoint upstream;
+# note it does NOT verify database connectivity (the DB-aware
+# /api/status/test requires admin auth and cannot be used by probes).
+probePath: /api/status
+startupProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 30  # up to ~150s for slow starts
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 0  # startupProbe gates liveness/readiness
+  periodSeconds: 30
+  timeoutSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 10
+  failureThreshold: 3
+
+# -- Graceful shutdown: preStop sleep keeps the pod in the Service endpoint
+# list long enough for the kube-proxy/Ingress propagation before SIGTERM,
+# which matters for in-flight SSE streams.
+gracefulShutdown:
+  enabled: true
+  sleepSeconds: 10
+terminationGracePeriodSeconds: 60
+
+# -- Data volume mounted at /data (SQLite DB, disk cache, default log dir)
+dataVolume:
+  enabled: false  # false => ephemeral emptyDir
+  existingPvc: ""  # Use a pre-created PVC instead of a volumeClaimTemplate
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 10Gi
+  # sizeLimit for the emptyDir used when enabled=false
+  emptyDirSizeLimit: ""
+
+# -- Logs volume mounted at /app/logs. When disabled, --log-dir "" is passed
+# so the app logs to stdout only (no file logging inside the container).
+logsVolume:
+  enabled: false
+  type: pvc  # pvc | emptyDir | hostPath
+  existingPvc: ""  # Use a pre-created PVC instead of a volumeClaimTemplate
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  hostPath:
+    path: /var/log/new-api
+    type: DirectoryOrCreate
+
+# -- Pod disruption budget. Default maxUnavailable keeps node drains working
+# for single-replica releases; minAvailable >= replicaCount is rejected.
+podDisruptionBudget:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: 1
+
+# -- HorizontalPodAutoscaler. When enabled, replicaCount is ignored.
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  # targetMemoryUtilizationPercentage: 75
+
+# -- NetworkPolicy. Egress stays open because the relay feature calls
+# arbitrary upstream LLM endpoints; only ingress is restricted.
+networkPolicy:
+  enabled: false
+  # Namespace allowed to reach the service (typically the ingress controller)
+  ingressControllerNamespace: ingress-nginx
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # kubernetes.io/tls-acme: "true"
+  hosts:
+    - host: new-api.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+    # - secretName: new-api-tls
+    #       hosts:
+    #         - new-api.local

@@ -1,0 +1,27 @@
+apiVersion: v2
+appVersion: 3.0.2
+name: nacos
+version: 2.1.11
+description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
+  and service management platform for building cloud native applications.
+home: https://nacos.io
+icon: https://nacos.io/img/nacos_colorful.png
+keywords:
+- nacos
+- dynamic service discovery
+- configuration and service management platform
+maintainers:
+- email: cacotopia@126.com
+  name: cacotopia
+sources:
+- https://github.com/alibaba/nacos
+dependencies:
+- name: common
+  repository: file://../common
+  tags:
+  - bitnami-common
+  version: 2.x.x
+- condition: mysql.enabled
+  name: mysql
+  repository: file://../mysql
+  version: 9.x.x
