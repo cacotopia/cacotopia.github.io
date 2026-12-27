@@ -71,7 +71,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | `auth.identityValue` | server 间互信 header 值;留空自动生成                                  | `""`                 |
 | `image.registry`     | nacos image registry                                                 | `docker.io`          |
 | `image.repository`   | nacos image repository                                               | `nacos/nacos-server` |
-| `image.tag`          | nacos image tag (immutable tags are recommended)                     | `v3.2.4`             |
+| `image.tag`          | nacos image tag (immutable tags are recommended)                     | `v3.3.1`             |
 | `image.pullPolicy`   | nacos image pull policy                                              | `IfNotPresent`       |
 | `image.pullSecrets`  | Specify docker-registry secret names as an array                     | `[]`                 |
 | `image.debug`        | Set to true if you would like to see extra information on logs       | `false`              |
