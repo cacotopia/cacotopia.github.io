@@ -89,6 +89,13 @@ jobs:
             # helm lint 会自动加载 ci/*.yaml 测试值
             helm lint "$d"
 
+            # library chart（如 bitnami common）不可安装，helm template 会直接报错，
+            # 只保留 lint + package 可行性，跳过渲染校验
+            if grep -qE '^type:[[:space:]]*library' "$d/Chart.yaml"; then
+              echo "    $name is a library chart, skip template/kubeconform"
+              continue
+            fi
+
             # 渲染校验；存在 ci 测试值文件时一并传入
             args=()
             for f in "$d"ci/*.yaml; do

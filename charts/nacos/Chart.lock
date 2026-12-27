@@ -1,0 +1,9 @@
+dependencies:
+- name: common
+  repository: file://../common
+  version: 2.31.3
+- name: mysql
+  repository: file://../mysql
+  version: 9.5.0
+digest: sha256:79e5df12bb762f0494de8efcce0c9077ec6270e6498ac2be04859f312e883162
+generated: "2026-12-27T16:45:38.8548474+08:00"
