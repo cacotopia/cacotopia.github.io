@@ -11,7 +11,13 @@ metadata:
   annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
   {{- end }}
 data:
+  {{- /* Nacos 3.2.0 起 mysql-schema.sql 从 distribution/conf 移入 datasource 插件源码树;
+         更早版本(3.0.x/3.1.x)仍在 distribution/conf */}}
+  {{- if semverCompare ">=3.2.0-0" .Chart.AppVersion }}
+  sql_files: "https://raw.githubusercontent.com/alibaba/nacos/{{ .Chart.AppVersion }}/plugin-default-impl/nacos-default-datasource-plugin/nacos-datasource-plugin-mysql/src/main/resources/META-INF/mysql-schema.sql"
+  {{- else }}
   sql_files: "https://raw.githubusercontent.com/alibaba/nacos/{{ .Chart.AppVersion }}/distribution/conf/mysql-schema.sql"
+  {{- end }}
 {{- if .Values.config.enabled -}}
   {{- toYaml .Values.config.data | nindent 2 }}
 {{- end -}}
