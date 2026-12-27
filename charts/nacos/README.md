@@ -24,6 +24,20 @@ The command deploys nacos cluster on the Kubernetes cluster in the default confi
 > tip:
 > The default user is: nacos
 > The default password is: nacos
+> **对外暴露前务必修改 Nacos 管理员口令与 MySQL 账号口令。**
+
+## 与上游(原 ygqygq2/Bitnami fork)的重要差异
+
+依赖来源与模板安全均在本仓库修复,升级自上游同名 chart 时注意:
+
+- **依赖已缓存进仓库**:`common`(bitnami 2.31.3)与 `mysql`(bitnami 9.5.0)以源码形式随仓库发布,`Chart.yaml` 中为 `file://` 引用,不再依赖已 404 的 ygqygq2 索引源;
+- **鉴权默认值不再是官方示例值**:`NACOS_AUTH_TOKEN`/`NACOS_AUTH_IDENTITY_KEY`/`NACOS_AUTH_IDENTITY_VALUE` 改为安装时随机生成并持久化于 release Secret(`authToken` 等键),也可通过 `auth.*` 显式指定。**从上游升级时 token 会一次性变化**,滚动完成后集群内节点需用新 token 互相认证(瞬时抖动),如需保留旧值请显式设置 `auth.token/identityKey/identityValue`;
+- `mode=standalone` 现在会正确设置 `MODE=standalone` 并使用内嵌 derby(不再注入 `SPRING_DATASOURCE_PLATFORM=mysql`);
+- `statefulset.enabled=false` 或 `autoscaling.enabled=true` 仅在 `mode=standalone` 下允许,否则渲染期 `fail` 并给出原因(集群模式静态 peer 列表所限);
+- `networkPolicy.enabled=true` 修复了缺失 helper 导致的渲染报错,并放行 gRPC/raft 偏移端口(server port +1000/+1001);
+- metrics:`metrics.enabled` 开关补齐,ServiceMonitor 端口名/路径可配(`metrics.portName`/`metrics.path`);
+- init-db Job:外部 MySQL 场景注册为 pre-install/pre-upgrade hook;standalone 模式自动跳过;
+- **ingress 修复(2.1.11)**:上游引用的 `common.ingress.supportsPathType/supportsIngressClassname` 在 vendored common 2.31.3 中已被删除,`ingress.enabled=true` 必然渲染失败(2.1.10 实装翻车点),已在 nacos `_helpers.tpl` 补兼容 shim;并修复 Ingress 无注解时 `annotations:` 渲染为 null 的问题。
 
 ## Uninstalling the Chart
 
@@ -61,6 +75,13 @@ The command removes all the Kubernetes components associated with the chart and 
 
 | Name                 | Description                                                          | Value                |
 | -------------------- | -------------------------------------------------------------------- | -------------------- |
+| `mode`               | Nacos 部署模式:cluster/standalone                                     | `cluster`            |
+| `statefulset.enabled`| StatefulSet(true,推荐)或 Deployment(仅 standalone)                 | `true`               |
+| `podManagementPolicy`| StatefulSet 管理策略,Parallel 加快集群首启;留空不渲染                 | `Parallel`           |
+| `auth.enabled`       | 开启 Nacos 鉴权(生成随机 token/identity 存入 Secret)                 | `true`               |
+| `auth.token`         | base64 的 NACOS_AUTH_TOKEN;留空自动生成                               | `""`                 |
+| `auth.identityKey`   | server 间互信 header 名;留空自动生成                                  | `""`                 |
+| `auth.identityValue` | server 间互信 header 值;留空自动生成                                  | `""`                 |
 | `image.registry`     | nacos image registry                                                 | `docker.io`          |
 | `image.repository`   | nacos image repository                                               | `nacos/nacos-server` |
 | `image.tag`          | nacos image tag (immutable tags are recommended)                     | `v3.0.2`             |
@@ -78,7 +99,7 @@ The command removes all the Kubernetes components associated with the chart and 
 
 | Name                                    | Description                                                                               | Value   |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- | ------- |
-| `replicaCount`                          | Number of nacos replicas to deploy                                                        | `1`     |
+| `replicaCount`                          | Number of nacos replicas to deploy                                                        | `3`     |
 | `podLabels`                             | Additional labels for nacos pods                                                          | `{}`    |
 | `podAnnotations`                        | Annotations for nacos pods                                                                | `{}`    |
 | `podAffinityPreset`                     | Pod affinity preset. Ignored if `affinity` is set. Allowed values: `soft` or `hard`       | `""`    |
@@ -125,7 +146,7 @@ The command removes all the Kubernetes components associated with the chart and 
 
 | Name                            | Description                                                                                                                      | Value                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `service.type`                  | Service type                                                                                                                     | `LoadBalancer`           |
+| `service.type`                  | Service type                                                                                                                     | `ClusterIP`              |
 | `service.port`                  | Service HTTP port                                                                                                                | `80`                     |
 | `service.httpsPort`             | Service HTTPS port                                                                                                               | `443`                    |
 | `service.nodePorts`             | Specify the nodePort(s) value(s) for the LoadBalancer and NodePort service types.                                                | `{}`                     |

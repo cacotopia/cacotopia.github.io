@@ -1,7 +1,7 @@
 apiVersion: v2
 appVersion: 3.0.2
 name: nacos
-version: 2.1.10
+version: 2.1.11
 description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
   and service management platform for building cloud native applications.
 home: https://nacos.io

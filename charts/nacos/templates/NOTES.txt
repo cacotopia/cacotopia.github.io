@@ -9,7 +9,7 @@ Nacos can be accessed:
     {{- end }}
     {{- end }}
 
-  * Within your cluster, at the following DNS name at port {{ .Values.service.ingressPort }}:
+  * Within your cluster, at the following DNS name at port {{ .Values.service.ports.server.port }}:
 
     {{ include "common.names.fullname" . }}.{{ .Release.Namespace }}.svc
 
@@ -37,5 +37,17 @@ Nacos can be accessed:
     kubectl port-forward --namespace {{ .Release.Namespace }} $POD_NAME {{ .Values.service.ports.http.port }}:{{ .Values.service.ports.http.port }}
     {{- end }}
 
-    # The default user is: nacos
+{{- if .Values.auth.enabled }}
+
+  * Auth token / server identity are stored in Secret "{{ include "common.names.fullname" . }}"
+{{- if not .Values.auth.token }}
+    (auto-generated at install time, reused on upgrade). Retrieve with:
+
+    kubectl get secret --namespace {{ .Release.Namespace }} {{ include "common.names.fullname" . }} -o jsonpath='{.data.authToken}' | base64 -d
+{{- end }}
+{{- end }}
+
+    # The default console user is: nacos
     # The default password is: nacos
+    # WARNING: change the admin password (and MySQL credentials) before exposing
+    #          this instance outside the cluster.

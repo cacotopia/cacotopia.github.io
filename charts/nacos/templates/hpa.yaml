@@ -14,7 +14,8 @@ metadata:
 spec:
   scaleTargetRef:
     apiVersion: {{ include "common.capabilities.deployment.apiVersion" . }}
-    kind: Deployment
+    {{- /* 修复:kind 写死 Deployment,但默认工作负载是 StatefulSet,HPA 目标不存在 */}}
+    kind: {{ if .Values.statefulset.enabled }}StatefulSet{{ else }}Deployment{{ end }}
     name: {{ template "common.names.fullname" . }}
   minReplicas: {{ .Values.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.autoscaling.maxReplicas }}

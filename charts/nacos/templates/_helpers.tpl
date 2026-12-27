@@ -74,6 +74,57 @@ Return true if a TLS secret object should be created
 {{- end -}}
 
 {{/*
+Compatibility shims: these helpers existed in older bitnami common (<=2.13.x)
+but were dropped from the vendored common 2.31.3. The ingress template still
+references them, so define them here with the original semantics.
+*/}}
+{{- define "common.ingress.supportsPathType" -}}
+{{- if (semverCompare "<1.19-0" (include "common.capabilities.kubeVersion" .)) -}}
+{{- print "false" -}}
+{{- else -}}
+{{- print "true" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "common.ingress.supportsIngressClassname" -}}
+{{- if (semverCompare "<1.18-0" (include "common.capabilities.kubeVersion" .)) -}}
+{{- print "false" -}}
+{{- else -}}
+{{- print "true" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Effective replica count: standalone mode always runs a single node
+*/}}
+{{- define "nacos.effectiveReplicas" -}}
+{{- if eq .Values.mode "standalone" -}}
+{{- print 1 -}}
+{{- else -}}
+{{- int .Values.replicaCount -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+All ports a nacos pod listens on, for NetworkPolicy:
+every declared service.ports entry, plus the gRPC/raft offsets
+(server port +1000 / +1001, Nacos 2.x+ protocol requirement).
+*/}}
+{{- define "nacos.ingressPorts" -}}
+{{- $ports := list -}}
+{{- range $key, $value := .Values.service.ports -}}
+{{- $ports = append $ports (dict "port" (int $value.port)) -}}
+{{- end -}}
+{{- range $key, $value := .Values.service.ports -}}
+{{- if eq $key "server" -}}
+{{- $ports = append $ports (dict "port" (add (int $value.port) 1000)) -}}
+{{- $ports = append $ports (dict "port" (add (int $value.port) 1001)) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $ports -}}
+{{- end -}}
+
+{{/*
 Create a default fully qualified app name.
 We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
 */}}

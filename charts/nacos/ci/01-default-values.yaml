@@ -1,0 +1,50 @@
+# CI 测试值:集群模式加固默认值(会被 helm lint 自动加载;chart-ci 会将所有 ci/*.yaml 合并渲染)
+auth:
+  enabled: true
+  # 确定性 token(base64,原文 >=32 字符),避免 CI 随机值
+  token: "Y2ktdGVzdC1uYWNvcy1hdXRoLXRva2VuLTAxMjM0NTY3ODk="
+  identityKey: ci-identity-key
+  identityValue: ci-identity-value
+
+podAntiAffinityPreset: hard
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# 验证探针数值字段条件渲染(修复前这些位置输出 null)
+healthCheck:
+  livenessProbe:
+    timeoutSeconds: 3
+    failureThreshold: 5
+  readinessProbe:
+    timeoutSeconds: 3
+
+mysql:
+  auth:
+    rootPassword: "ci-root-pass"
+    password: "ci-nacos-pass"
+    replicationPassword: "ci-repl-pass"
+  primary:
+    persistence:
+      enabled: true
+  secondary:
+    persistence:
+      enabled: true
+
+# 验证 metrics 链路修复(修复前整条链路不可达)
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
+    rules:
+      - alert: CiNacosDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical

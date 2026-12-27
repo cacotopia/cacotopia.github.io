@@ -23,8 +23,11 @@ spec:
       {{- include "common.tplvalues.render" (dict "value" .Values.metrics.serviceMonitor.selector "context" $) | nindent 6 }}
       {{- end }}
   endpoints:
-    - port: metrics
-      path: /metrics
+    {{- /* 修复:原模板写死 port: metrics / path: /metrics,
+       Service 上没有名为 metrics 的端口且路径不对,抓取静默失效。
+       端口名与路径改为 values 可配(metrics.portName / metrics.path) */}}
+    - port: {{ .Values.metrics.portName }}
+      path: {{ .Values.metrics.path }}
       {{- if .Values.metrics.serviceMonitor.interval }}
       interval: {{ .Values.metrics.serviceMonitor.interval }}
       {{- end }}

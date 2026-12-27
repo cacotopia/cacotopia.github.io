@@ -134,23 +134,22 @@ mode: "cluster"
 ##     value: "bar"
 ##
 ## ref: https://github.com/nacos-group/nacos-docker/blob/master/README_ZH.md
+## 注意:MODE / SPRING_DATASOURCE_PLATFORM / NACOS_AUTH_* 由模板按 mode 与 auth 配置自动生成,
+## 不要再写在这里(写在这里会覆盖模板生成的安全默认值)
 extraEnvVars:
   - name: PREFER_HOST_MODE
     value: "hostname"
   - name: TZ
     value: "Asia/Shanghai"
-  - name: SPRING_DATASOURCE_PLATFORM
-    value: "mysql"
-  - name: NACOS_AUTH_USER_AGENT_AUTH_WHITE_ENABLE
-    value: "false"
-  - name: NACOS_AUTH_ENABLE
-    value: "true"
-  - name: NACOS_AUTH_TOKEN
-    value: "SecretKey012345678901234567890123456789012345678901234567890123456789"
-  - name: NACOS_AUTH_IDENTITY_KEY
-    value: "example"
-  - name: NACOS_AUTH_IDENTITY_VALUE
-    value: "example"
+
+## Nacos 鉴权配置(原上游版本硬编码了官方文档示例 token,存在 JWT 伪造风险,已改为默认随机生成)
+## token/identityKey/identityValue 留空时自动随机生成,并持久化在 release Secret 中(升级复用,不会轮换)
+## Nacos 要求 NACOS_AUTH_TOKEN 为 base64 且原文 >= 32 字符,模板生成的值已满足
+auth:
+  enabled: true
+  token: ""
+  identityKey: ""
+  identityValue: ""
 
 ## @param extraEnvVarsCM ConfigMap with extra environment variables
 ##
@@ -168,7 +167,8 @@ args: []
 ## @param querier.podManagementPolicy podManagementPolicy to manage scaling operation
 ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#pod-management-policies
 ##
-podManagementPolicy: ""
+## StatefulSet podManagementPolicy. Nacos 集群成员间需要对等启动,Parallel 可显著加快首次启动
+podManagementPolicy: "Parallel"  # Parallel/OrderedReady;留空则不渲染该字段(k8s 默认 OrderedReady)
 
 ## Enable configmap and add data in configmap
 config:
@@ -308,7 +308,7 @@ nodeSelector: {}
 ## @param tolerations Tolerations for pod assignment. Evaluated as a template.
 ## Ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
 ##
-tolerations: {}
+tolerations: []
 ## @param priorityClassName Priority class name
 ## ref: https://kubernetes.io/docs/concepts/configuration/pod-priority-preemption/#priorityclass
 ##
@@ -767,6 +767,15 @@ initDB:
 
 ## nacos 自带 metrics
 metrics:
+  ## @param metrics.enabled 总开关:同时控制 ServiceMonitor/PrometheusRule 渲染与 podAnnotations
+  ## 注意:原上游版本没有这个键但模板以它作开关,导致 metrics 永远无法启用
+  enabled: false
+  ## @param metrics.portName ServiceMonitor 抓取使用的 Service 端口名(见 service.ports 的键)
+  ## 原上游写死 "metrics",而 Service 上并不存在该端口名,导致抓取静默失效
+  portName: server
+  ## @param metrics.path 抓取路径,Nacos 2.x 为 /nacos/actuator/prometheus;Nacos 3.x 请核对实际端点
+  path: /nacos/actuator/prometheus
+  podAnnotations: {}
   ## Prometheus Operator ServiceMonitor configuration
   ##
   serviceMonitor:
