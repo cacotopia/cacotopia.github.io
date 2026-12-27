@@ -1,0 +1,20 @@
+apiVersion: v2
+name: loomagent
+description: LoomAgent enterprise agent development and governance platform
+type: application
+version: 0.1.0
+# Used as the default tag for the self-built backend and frontend images.
+appVersion: "1.1.3"
+kubeVersion: ">=1.27-0"
+home: https://loomagent.net/
+sources:
+  - https://gitee.com/mtour/loom-agent
+maintainers:
+  - name: cacotopia
+    url: https://github.com/cacotopia
+keywords:
+  - loomagent
+  - ai-agent
+  - llm
+  - knowledge-base
+  - self-hosted

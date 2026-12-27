@@ -1,0 +1,42 @@
+LoomAgent {{ .Chart.AppVersion }} has been installed in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.ingress.enabled }}
+Access it through the configured Ingress:
+{{- $firstHost := first .Values.ingress.hosts }}
+{{- $tlsHosts := list }}
+{{- range $tls := .Values.ingress.tls }}
+{{- range $host := $tls.hosts }}
+{{- $tlsHosts = append $tlsHosts $host }}
+{{- end }}
+{{- end }}
+  {{ if has $firstHost $tlsHosts }}https{{ else }}http{{ end }}://{{ $firstHost }}
+{{- else }}
+Expose or forward the frontend Service:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "loomagent.frontendName" . }} 8080:{{ .Values.service.port }}
+
+Then open http://127.0.0.1:8080
+{{- end }}
+
+The initial administrator account is admin / admin123. Change the password
+immediately after the first login.
+
+{{- if .Values.persistence.keep }}
+Chart-created PVCs are annotated with helm.sh/resource-policy=keep and remain
+after helm uninstall. Back up MySQL, MinIO, Qdrant and /app/data before any
+migration or deletion.
+{{- end }}
+
+MySQL passwords are used during first-time data-directory initialization.
+Changing secrets.mysqlPassword later does not change the existing MySQL root
+password; update the database account and credentials together.
+
+{{- if .Values.backend.sandbox.enabled }}
+Code execution sandboxing is ENABLED. The backend can control the configured
+Docker daemon, which is highly privileged. The sandbox image
+{{ .Values.backend.sandbox.image }} must already exist on the node running the
+backend because upstream starts containers with pull=never.
+{{- else }}
+Code execution sandboxing is disabled (backend.sandbox.enabled=false), and no
+Docker socket was mounted.
+{{- end }}

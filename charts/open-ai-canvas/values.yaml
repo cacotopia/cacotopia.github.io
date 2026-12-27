@@ -1,0 +1,217 @@
+# =============================================================================
+# Open AI Canvas Helm Chart
+# Minimum quick start: set postgresql.auth.password, redis.auth.password and
+# secrets.agentToken. See README.md for external services and public ingress.
+# =============================================================================
+
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+
+images:
+  pullPolicy: IfNotPresent
+  web:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-web
+    # Empty falls back to Chart.yaml appVersion.
+    tag: ""
+  backend:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-backend
+    tag: ""
+  agent:
+    repository: ghcr.io/ddcat-ai/open-ai-canvas-yingce-agent
+    tag: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+config:
+  # Public origin, for example https://canvas.example.com. Empty means the
+  # upstream default; local signed media URLs require this in deployments.
+  publicBaseURL: ""
+  # Comma-separated explicit origins. Do not use "*" with production credentials.
+  corsOrigins: "http://localhost:3000"
+  registrationEnabled: false
+  allowPrivateUpstreams: false
+  # Exact hostnames only; no scheme, port, or path.
+  allowedPrivateUpstreamHosts: ""
+  mcpAllowedPrivateHosts: ""
+  providerPluginsEnabled: false
+  whisperBaseURL: ""
+  ffmpegPath: ""
+  workerConcurrency: 3
+  channelConcurrency: 3
+  shutdownTimeout: "10m"
+  logLevel: "info"
+  logFormat: "text"
+
+secrets:
+  # When set, no chart-managed Secret is created. It must contain DATABASE_URL
+  # and REDIS_URL, plus YINGCE_AGENT_TOKEN when an agent is configured.
+  # The external YINGCE_AGENT_TOKEN must be exactly the shared token, with no
+  # surrounding whitespace or trailing newline; Helm cannot inspect it without
+  # lookup. Rotating that external Secret does not automatically roll pods:
+  # restart BOTH backend and Agent together when present. Running pods keep the
+  # old token until restart. checksum/secret hashes only the chart-managed Secret.
+  existingSecret: ""
+  # Used only when existingSecret is empty and the corresponding bundled
+  # subchart is disabled.
+  databaseUrl: ""
+  redisUrl: ""
+  # In direct-secret mode (existingSecret empty), required when agent.enabled=true
+  # or agent.externalURL is non-empty. It must contain at least 32 printable,
+  # non-whitespace ASCII characters (! through ~); whitespace is rejected because
+  # the backend trims the token while the Node Agent uses the raw string.
+  # In existingSecret mode, provide YINGCE_AGENT_TOKEN in that Secret instead.
+  # Use openssl rand -hex 32.
+  agentToken: ""
+
+postgresql:
+  enabled: true
+  # Empty derives the host from subchart nameOverride/fullnameOverride.
+  # Set it explicitly to use another Service hostname. A non-empty
+  # namespaceOverride different from the release namespace requires this host,
+  # preferably a fully qualified cross-namespace Service DNS name.
+  host: ""
+  architecture: standalone
+  auth:
+    database: open_ai_canvas
+    username: open_ai_canvas
+    password: ""
+  primary:
+    persistence:
+      enabled: true
+      size: 8Gi
+    service:
+      ports:
+        postgresql: 5432
+
+redis:
+  enabled: true
+  # Empty derives the master host from subchart nameOverride/fullnameOverride;
+  # the final "<fullname>-master" name must remain at most 63 characters.
+  # A non-empty namespaceOverride different from the release namespace requires
+  # an explicit cross-namespace host, preferably its FQDN.
+  host: ""
+  architecture: standalone
+  auth:
+    password: ""
+  # Match upstream durability: AOF enabled and RDB disabled.
+  commonConfiguration: |
+    appendonly yes
+    save ""
+  master:
+    persistence:
+      enabled: true
+      size: 8Gi
+    service:
+      ports:
+        redis: 6379
+
+persistence:
+  data:
+    # false uses an ephemeral emptyDir, suitable only for testing.
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+
+migrate:
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  # null disables Kubernetes TTL cleanup; the current Job remains inspectable
+  # after completion/failure unless deleted. Later upgrades/uninstall may remove
+  # it; export logs before upgrading if long-term retention is needed.
+  ttlSecondsAfterFinished: null
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+web:
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    # Only used with type=NodePort. null lets Kubernetes allocate a port.
+    nodePort: null
+    annotations: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  extraEnv: []
+
+backend:
+  # Must remain 1: local /data writes and the Pod-specific agent bridge.
+  replicaCount: 1
+  # Keep at least 10 seconds above config.shutdownTimeout.
+  terminationGracePeriodSeconds: 660
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  # extraEnv entries are appended after managed variables and can override
+  # other managed variables. DATABASE_URL and CANVAS_DATABASE_DRIVER cannot be
+  # overridden because migration and migration verification share the target.
+  # Use extraEnvFrom for OIDC/object-storage credentials from Secrets.
+  extraEnv: []
+  extraEnvFrom: []
+
+agent:
+  enabled: true
+  replicaCount: 1
+  # Used only when enabled=false. Empty selects the backend embedded runtime;
+  # a URL selects an external agent. External agents need Pod-IP bridge access.
+  externalURL: ""
+  # Empty advertises status.podIP through $(POD_IP).
+  bridgeHost: ""
+  maxSessions: 8
+  sessionCap: 8
+  nodeMemoryMB: 512
+  maxQueue: 64
+  queueTimeoutSeconds: 60
+  bodyTimeoutSeconds: 30
+  # The Agent Pod uses a fixed 90s terminationGracePeriodSeconds to cover the
+  # upstream 60s kill-grace clamp plus cleanup, including extraEnv overrides.
+  killGraceSeconds: 5
+  orphanTTLSeconds: 86400
+  tmpfs:
+    sizeLimit: 512Mi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+  extraEnv: []
+
+# Global scheduling applied to all application and migration Pods.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+ingress:
+  enabled: false
+  # Empty, null, or omitted className omits ingressClassName.
+  className: "nginx"
+  # Null or omitted annotations/tls omits that block. When enabled, annotation
+  # keys and values must be strings; TLS entries accept secretName and hosts.
+  annotations: {}
+  # Required when enabled. Hosts are lowercase DNS names with at most one
+  # leading "*." wildcard label; schemes, ports, paths, and bare "*" are invalid.
+  # hosts:
+  #   - canvas.example.com
+  hosts: []
+  tls: []

@@ -1,0 +1,114 @@
+{{- if .Values.minio.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "loomagent.minioName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "minio") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "loomagent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: minio
+  template:
+    metadata:
+      labels:
+        {{- include "loomagent.componentLabels" (dict "root" . "component" "minio") | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include "loomagent.secretChecksum" . | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "loomagent.imagePullSecrets" . | nindent 6 }}
+      {{- include "loomagent.podSecurityContext" . | nindent 6 }}
+      {{- include "loomagent.scheduling" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: minio
+          image: {{ include "loomagent.image" (dict "root" . "component" "minio") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - server
+            - /data
+            - --console-address
+            - ":9001"
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loomagent.secretName" . }}
+                  key: minio-root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loomagent.secretName" . }}
+                  key: minio-root-password
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+            - name: console
+              containerPort: 9001
+              protocol: TCP
+          startupProbe:
+            exec:
+              command:
+                - curl
+                - -sf
+                - http://127.0.0.1:9000/minio/health/live
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - curl
+                - -sf
+                - http://127.0.0.1:9000/minio/health/live
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - curl
+                - -sf
+                - http://127.0.0.1:9000/minio/health/live
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.minio.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          {{- if .Values.persistence.minio.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "loomagent.claimName" (dict "root" . "component" "minio" "suffix" "minio") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loomagent.minioName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "minio") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "loomagent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: minio
+  ports:
+    - name: http
+      port: {{ .Values.minio.apiPort }}
+      targetPort: http
+      protocol: TCP
+    - name: console
+      port: {{ .Values.minio.consolePort }}
+      targetPort: console
+      protocol: TCP
+{{- end }}

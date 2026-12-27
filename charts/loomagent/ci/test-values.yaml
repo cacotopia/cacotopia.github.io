@@ -1,0 +1,45 @@
+# CI-only values used by helm lint and helm template. These are not real
+# credentials and must never be used for a deployment.
+images:
+  backend:
+    repository: registry.example.invalid/loom-agent-backend
+    tag: "1.1.3"
+  frontend:
+    repository: registry.example.invalid/loom-agent-frontend
+    tag: "1.1.3"
+
+secrets:
+  mysqlPassword: "CI-only-mysql-password"
+  redisPassword: "CI-only-redis-password"
+  minioRootUser: "ci-minio"
+  minioRootPassword: "CI-only-minio-password"
+  qdrantApiKey: "CI-only-qdrant-key"
+
+backend:
+  extraEnv:
+    - name: CI_EXTRA_ENV
+      value: "rendered"
+  extraEnvFrom:
+    - configMapRef:
+        name: ci-extra-config
+  sandbox:
+    enabled: true
+    mountDockerSocket: true
+
+frontend:
+  extraEnv:
+    - name: CI_FRONTEND_ENV
+      value: "rendered"
+
+service:
+  type: NodePort
+  nodePort: 30080
+
+ingress:
+  enabled: true
+  hosts:
+    - loomagent.example.com
+  tls:
+    - secretName: loomagent-ci-tls
+      hosts:
+        - loomagent.example.com

@@ -1,0 +1,65 @@
+{{- if kindIs "map" .Values.migrate }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "oac.migrationJobName" . }}
+  labels:
+    {{- include "oac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: {{ .Values.migrate.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrate.activeDeadlineSeconds }}
+  {{- if not (kindIs "invalid" .Values.migrate.ttlSecondsAfterFinished) }}
+  ttlSecondsAfterFinished: {{ .Values.migrate.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "oac.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "oac.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "oac.imagePullSecrets" . | nindent 6 }}
+      {{- include "oac.scheduling" . | nindent 6 }}
+      securityContext:
+        {{- include "oac.podSecurityContext" . | nindent 8 }}
+      initContainers:
+        - name: wait-for-database
+          image: {{ include "oac.image" (dict "root" . "component" "backend") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              until migrate-schema status >/dev/null; do
+                echo "waiting for PostgreSQL; retrying in 5s"
+                sleep 5
+              done
+          env:
+            - name: CANVAS_DATABASE_DRIVER
+              value: postgres
+            {{- include "oac.databaseEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+      containers:
+        - name: migrate
+          image: {{ include "oac.image" (dict "root" . "component" "backend") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - migrate-schema
+          args:
+            - up
+          env:
+            - name: CANVAS_DATABASE_DRIVER
+              value: postgres
+            {{- include "oac.databaseEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          securityContext:
+            {{- include "oac.containerSecurityContext" . | nindent 12 }}
+{{- end }}

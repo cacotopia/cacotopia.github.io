@@ -1,0 +1,10 @@
+{{- $nginxConfig := tpl (.Files.Get "files/frontend/default.conf") . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "loomagent.frontendName" . }}-nginx
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+data:
+  default.conf: |-
+    {{- $nginxConfig | nindent 4 }}

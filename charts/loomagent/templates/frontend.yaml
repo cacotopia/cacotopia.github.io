@@ -1,0 +1,84 @@
+{{- $nginxConfig := tpl (.Files.Get "files/frontend/default.conf") . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "loomagent.frontendName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "loomagent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        {{- include "loomagent.componentLabels" (dict "root" . "component" "frontend") | nindent 8 }}
+      annotations:
+        checksum/nginx-config: {{ $nginxConfig | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "loomagent.imagePullSecrets" . | nindent 6 }}
+      {{- include "loomagent.podSecurityContext" . | nindent 6 }}
+      {{- include "loomagent.scheduling" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: frontend
+          image: {{ include "loomagent.image" (dict "root" . "component" "frontend") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          {{- with .Values.frontend.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: {{ include "loomagent.frontendName" . }}-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loomagent.frontendName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "loomagent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}

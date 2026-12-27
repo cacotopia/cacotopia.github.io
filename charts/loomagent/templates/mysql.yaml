@@ -1,0 +1,115 @@
+{{- if .Values.mysql.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "loomagent.mysqlName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "mysql") | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "loomagent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mysql
+  template:
+    metadata:
+      labels:
+        {{- include "loomagent.componentLabels" (dict "root" . "component" "mysql") | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include "loomagent.secretChecksum" . | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "loomagent.imagePullSecrets" . | nindent 6 }}
+      {{- include "loomagent.podSecurityContext" . | nindent 6 }}
+      {{- include "loomagent.scheduling" (dict "root" .) | nindent 6 }}
+      containers:
+        - name: mysql
+          image: {{ include "loomagent.image" (dict "root" . "component" "mysql") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+            - --lower_case_table_names=1
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "loomagent.secretName" . }}
+                  key: mysql-password
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.database | quote }}
+            - name: TZ
+              value: {{ .Values.backend.timezone | quote }}
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent'
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent'
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent'
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            {{- if .Values.mysql.initialize }}
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.mysql.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "loomagent.claimName" (dict "root" . "component" "mysql" "suffix" "mysql") }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.mysql.initialize }}
+        - name: init-sql
+          configMap:
+            name: {{ include "loomagent.mysqlName" . }}-init
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "loomagent.mysqlName" . }}
+  labels:
+    {{- include "loomagent.componentLabels" (dict "root" . "component" "mysql") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "loomagent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+  ports:
+    - name: mysql
+      port: {{ .Values.mysql.port }}
+      targetPort: mysql
+      protocol: TCP
+{{- end }}

@@ -1,0 +1,30 @@
+# Dummy values used only for rendering and schema validation.
+postgresql:
+  auth:
+    password: "ci-postgres-password"
+
+redis:
+  auth:
+    password: "ci-redis-password"
+
+secrets:
+  agentToken: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+config:
+  publicBaseURL: "https://canvas.ci.example.com"
+  corsOrigins: "https://canvas.ci.example.com"
+
+web:
+  service:
+    type: NodePort
+    nodePort: 30080
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - canvas.ci.example.com
+  tls:
+    - hosts:
+        - canvas.ci.example.com
+      secretName: canvas-ci-tls

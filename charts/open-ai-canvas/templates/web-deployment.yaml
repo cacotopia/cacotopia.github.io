@@ -1,0 +1,68 @@
+{{- if kindIs "map" .Values.web -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oac.fullname" . }}-web
+  labels:
+    {{- include "oac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "oac.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        {{- include "oac.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+    spec:
+      serviceAccountName: {{ include "oac.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "oac.imagePullSecrets" . | nindent 6 }}
+      {{- include "oac.scheduling" . | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ include "oac.image" (dict "root" . "component" "web") | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              html_dir="${CANVAS_WEB_HTML_DIR:-/usr/share/nginx/html}"
+              # Every web Pod has a private filesystem and no shared web volume.
+              # The lock directory is empty; rmdir never recursively deletes data.
+              rmdir "$html_dir/.canvas-publish-lock" 2>/dev/null || true
+              sed -i 's#http://backend:8080#http://{{ include "oac.fullname" . }}-backend:8080#g' /etc/nginx/conf.d/default.conf
+              exec /usr/local/bin/canvas-web-entrypoint
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          {{- with .Values.web.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.web.resources | nindent 12 }}
+{{ end }}

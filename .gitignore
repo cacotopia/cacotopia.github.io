@@ -7,3 +7,6 @@ charts/*/charts/
 # Python（落地页生成器）
 __pycache__/
 *.pyc
+
+# Local isolated worktrees
+.worktrees/

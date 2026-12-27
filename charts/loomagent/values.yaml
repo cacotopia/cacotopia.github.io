@@ -1,0 +1,273 @@
+# =============================================================================
+# LoomAgent Helm Chart
+#
+# The upstream project does not publish backend/frontend images. Build and push
+# them from the 1.1.3 source tag, then set images.backend.repository and
+# images.frontend.repository. Also set the required credentials below (or
+# point secrets.existingSecret at a pre-created Secret). See README.md.
+# =============================================================================
+
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+
+images:
+  pullPolicy: IfNotPresent
+  backend:
+    repository: ""
+    # Empty falls back to Chart.yaml appVersion.
+    tag: ""
+  frontend:
+    repository: ""
+    # Empty falls back to Chart.yaml appVersion.
+    tag: ""
+  mysql:
+    repository: mysql
+    tag: "8.0"
+  redis:
+    repository: redis
+    tag: "6.2"
+  minio:
+    repository: minio/minio
+    tag: "RELEASE.2025-09-07T16-13-09Z"
+  qdrant:
+    repository: qdrant/qdrant
+    tag: "v1.18.1"
+
+# -----------------------------------------------------------------------------
+# Sensitive configuration.
+#
+# When existingSecret is empty, the chart creates <fullname>-secrets with:
+#   mysql-password, redis-password, minio-root-user,
+#   minio-root-password, qdrant-api-key
+#
+# When existingSecret is set, the chart creates no Secret and expects those
+# keys. qdrant-api-key may be absent or empty when Qdrant has no API key.
+# Helm cannot inspect an existing Secret: rotating it does not automatically
+# restart Pods. Restart the affected workloads after rotation.
+# -----------------------------------------------------------------------------
+secrets:
+  existingSecret: ""
+  # Required in chart-managed mode. Use a long random password.
+  mysqlPassword: ""
+  redisPassword: ""
+  # MinIO requires an access key of at least 3 characters and a secret key of
+  # at least 8 characters. These are the MinIO root credentials.
+  minioRootUser: "loomadmin"
+  minioRootPassword: ""
+  # Optional. Leave empty only for a trusted, network-isolated Qdrant.
+  qdrantApiKey: ""
+
+# -----------------------------------------------------------------------------
+# MySQL 8.0. The bundled instance initializes ry-vue with the upstream schema
+# and seed SQL on an empty data directory only. For an external instance, create
+# the database and import both files under files/mysql before starting backend.
+# -----------------------------------------------------------------------------
+mysql:
+  enabled: true
+  # Used only when enabled=false; required in that mode.
+  host: ""
+  port: 3306
+  database: "ry-vue"
+  # The bundled Deployment uses root. An external instance can use another
+  # account that has full privileges on the configured database.
+  username: "root"
+  initialize: true
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+
+# -----------------------------------------------------------------------------
+# Redis 6.2, with AOF enabled and password authentication.
+# -----------------------------------------------------------------------------
+redis:
+  enabled: true
+  # Used only when enabled=false; required in that mode.
+  host: ""
+  port: 6379
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+
+# -----------------------------------------------------------------------------
+# MinIO is used for personal cloud workspaces. The bucket is auto-created by
+# the backend. endpoint is the S3 API base URL, without a trailing slash.
+# -----------------------------------------------------------------------------
+minio:
+  enabled: true
+  # Used only when enabled=false, for example https://minio.example.com.
+  # The internal endpoint is derived when enabled=true.
+  endpoint: ""
+  bucket: "loom-agent-cloud"
+  region: "us-east-1"
+  addressingStyle: "path"
+  # Internal Service ports; the API port is also used in AGENT_CLOUD_ENDPOINT.
+  apiPort: 9000
+  consolePort: 9001
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+
+# -----------------------------------------------------------------------------
+# Qdrant is the default knowledge-base vector store. Milvus/etcd from the
+# upstream optional profile are not deployed by this chart.
+# -----------------------------------------------------------------------------
+qdrant:
+  enabled: true
+  # Used only when enabled=false; required in that mode.
+  host: ""
+  port: 6333
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+
+backend:
+  # Keep at 1: knowledge files and logs use RWO volumes and sandbox containers
+  # are node-local. Horizontal scaling needs shared storage and further work.
+  replicaCount: 1
+  timezone: "Asia/Shanghai"
+  javaOpts: "-Xms512m -Xmx1g -XX:+UseZGC"
+  # Enables upstream write restrictions for public demonstrations. This does
+  # not change the frontend build-time demo-login button; rebuild the frontend
+  # with VITE_APP_DEMO_LOGIN=true to show that button.
+  demoEnabled: false
+  service:
+    port: 8080
+  datasource:
+    # Exact hostnames or IPs added to AGENT_DATASOURCE_ALLOWED_HOSTS. The actual
+    # MySQL host is always included. Do not include schemes or ports.
+    additionalAllowedHosts: []
+  sandbox:
+    # Security difference from Compose: disabled by default, with no Docker
+    # socket mounted. Enabling it gives the backend control over a Docker
+    # daemon and effectively root-equivalent access to that node/daemon.
+    enabled: false
+    image: "python:3.11-slim"
+    # Use either an external Docker API/socket proxy, for example
+    # tcp://docker-socket-proxy:2375, or mountDockerSocket=true.
+    dockerHost: ""
+    mountDockerSocket: false
+    dockerSocketPath: "/var/run/docker.sock"
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2"
+      memory: "2Gi"
+  # Additional environment variables appended after managed variables. They
+  # can intentionally override earlier values.
+  extraEnv: []
+  extraEnvFrom: []
+  # Non-empty values override the global scheduling settings for backend only.
+  # Use these to pin the backend to the node holding the pre-pulled sandbox
+  # image when using the node Docker socket.
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+frontend:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+  extraEnv: []
+
+# Only the frontend Service is exposed through these settings. Data services
+# remain ClusterIP-only.
+service:
+  type: ClusterIP
+  port: 80
+  # Used only with type=NodePort. null lets Kubernetes allocate a port.
+  nodePort: null
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: "nginx"
+  # Adds nginx upload/SSE timeout annotations when className is nginx.
+  # Disable or replace them when using another ingress controller.
+  nginxSSEAnnotations: true
+  annotations: {}
+  # Required when enabled. Each entry is a hostname; all paths go to frontend.
+  # hosts:
+  #   - loom.example.com
+  hosts: []
+  tls: []
+
+# -----------------------------------------------------------------------------
+# Persistence. Empty storageClass uses the cluster default StorageClass.
+# enabled=false uses emptyDir and is suitable only for disposable testing.
+# existingClaim reuses a pre-provisioned PVC and skips chart creation.
+# keep=true adds helm.sh/resource-policy=keep to chart-created PVCs so that
+# helm uninstall does not deliberately remove them.
+# -----------------------------------------------------------------------------
+persistence:
+  keep: true
+  mysql:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 20Gi
+  redis:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 5Gi
+  minio:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 20Gi
+  qdrant:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  backendData:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 10Gi
+  backendLogs:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 5Gi
+
+# Applied to every Pod. Intentionally empty: the upstream database images may
+# need their own startup user handling. Set fsGroup or other requirements here
+# only after testing your storage classes and policy admission controller.
+podSecurityContext: {}
+
+# Global scheduling for all Pods. backend.nodeSelector/tolerations/affinity
+# override these when non-empty.
+nodeSelector: {}
+tolerations: []
+affinity: {}
