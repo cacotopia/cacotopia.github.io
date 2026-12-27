@@ -1248,7 +1248,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: 8.0.32
-    created: "2026-12-27T09:54:28.826201006Z"
+    created: "2026-12-27T10:23:16.228849241Z"
     dependencies:
     - name: common
       repository: file://../common
@@ -1258,7 +1258,7 @@ entries:
     description: MySQL is a fast, reliable, scalable, and easy to use open source
       relational database system. Designed to handle mission-critical, heavy-load
       production applications.
-    digest: 16ebc4ba4888f183003c29f49137f59b01113e7d3a02d484aff4b7f4d7f51efb
+    digest: 4bd8d0f129047f9745e67e965591906ba8d1bea28c8975d6cb6ef41dd7b7c5e1
     home: https://github.com/bitnami/charts/tree/main/bitnami/mysql
     icon: https://bitnami.com/assets/stacks/mysql/img/mysql-stack-220x234.png
     keywords:
@@ -2680,4 +2680,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-27T18:14:57.2094121+08:00"
+generated: "2026-12-27T10:23:16.224473682Z"
