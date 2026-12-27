@@ -122,6 +122,34 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/ceph-exporter-1.0.0.tgz
     version: 1.0.0
+  common:
+  - annotations:
+      category: Infrastructure
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: 2.31.3
+    created: "2026-12-27T09:54:28.820808139Z"
+    description: A Library Helm Chart for grouping common logic between bitnami charts.
+      This chart is not deployable by itself.
+    digest: f8b4b67ee68927dabec6ee5074e66a1b1fde919a91d9026c04499e3cbcd1710a
+    home: https://bitnami.com
+    icon: https://dyltqmyl993wv.cloudfront.net/downloads/logos/bitnami-mark.png
+    keywords:
+    - common
+    - helper
+    - template
+    - function
+    - bitnami
+    maintainers:
+    - name: Broadcom, Inc. All Rights Reserved.
+      url: https://github.com/bitnami/charts
+    name: common
+    sources:
+    - https://github.com/bitnami/charts/tree/main/bitnami/common
+    type: library
+    urls:
+    - https://cacotopia.github.io/charts/common-2.31.3.tgz
+    version: 2.31.3
   crewai:
   - apiVersion: v2
     appVersion: 0.121.1
@@ -1215,6 +1243,40 @@ entries:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mongoclient-1.0.1.tgz
     version: 1.0.1
   mysql:
+  - annotations:
+      category: Database
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: 8.0.32
+    created: "2026-12-27T09:54:28.826201006Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      tags:
+      - bitnami-common
+      version: 2.x.x
+    description: MySQL is a fast, reliable, scalable, and easy to use open source
+      relational database system. Designed to handle mission-critical, heavy-load
+      production applications.
+    digest: 16ebc4ba4888f183003c29f49137f59b01113e7d3a02d484aff4b7f4d7f51efb
+    home: https://github.com/bitnami/charts/tree/main/bitnami/mysql
+    icon: https://bitnami.com/assets/stacks/mysql/img/mysql-stack-220x234.png
+    keywords:
+    - mysql
+    - database
+    - sql
+    - cluster
+    - high availability
+    maintainers:
+    - name: Bitnami
+      url: https://github.com/bitnami/charts
+    name: mysql
+    sources:
+    - https://github.com/bitnami/containers/tree/main/bitnami/mysql
+    - https://mysql.com
+    urls:
+    - https://cacotopia.github.io/charts/mysql-9.5.0.tgz
+    version: 9.5.0
   - apiVersion: v2
     appVersion: 5.7.26
     created: "2022-09-15T21:09:28.5022269+08:00"
@@ -1259,6 +1321,37 @@ entries:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/mysql-servicemonitor-1.0.0.tgz
     version: 1.0.0
   nacos:
+  - apiVersion: v2
+    appVersion: 3.0.2
+    created: "2026-12-27T09:54:28.831976819Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      tags:
+      - bitnami-common
+      version: 2.x.x
+    - condition: mysql.enabled
+      name: mysql
+      repository: file://../mysql
+      version: 9.x.x
+    description: Chart for nacos, an easy-to-use dynamic service discovery, configuration
+      and service management platform for building cloud native applications.
+    digest: 53f534635aceaeacebdd85672ab7ab9acf221dda90885250af551905b20334a7
+    home: https://nacos.io
+    icon: https://nacos.io/img/nacos_colorful.png
+    keywords:
+    - nacos
+    - dynamic service discovery
+    - configuration and service management platform
+    maintainers:
+    - email: cacotopia@126.com
+      name: cacotopia
+    name: nacos
+    sources:
+    - https://github.com/alibaba/nacos
+    urls:
+    - https://cacotopia.github.io/charts/nacos-2.1.11.tgz
+    version: 2.1.11
   - apiVersion: v2
     appVersion: 2.1.0
     created: "2022-09-15T21:09:28.5998305+08:00"
@@ -1482,6 +1575,32 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/nacos-1.0.0.tgz
     version: 1.0.0
+  new-api:
+  - apiVersion: v2
+    appVersion: v1.0.0-rc.45
+    created: "2026-12-27T09:54:28.832828851Z"
+    description: A Helm chart for deploying new-api on Kubernetes
+    digest: c9fe49f64da6047fe4ca50dbedc61eb2e4fe1de108decf16c263f527a8e5ff43
+    home: https://github.com/QuantumNous/new-api
+    icon: https://raw.githubusercontent.com/QuantumNous/new-api/refs/heads/main/web/public/logo.png
+    keywords:
+    - ai
+    - llm
+    - model-gateway
+    - model-hub
+    - api-gateway
+    - openai
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - name: cacotopia
+      url: https://github.com/cacotopia
+    name: new-api
+    sources:
+    - https://github.com/QuantumNous/new-api
+    type: application
+    urls:
+    - https://cacotopia.github.io/charts/new-api-0.4.0.tgz
+    version: 0.4.0
   nginx-php:
   - apiVersion: v2
     appVersion: nginx-1.10.3_php-7.0_1242
@@ -2468,4 +2587,4 @@ entries:
     urls:
     - https://cacotopia.oss-cn-hangzhou.aliyuncs.com/charts/zipkin-1.0.1.tgz
     version: 1.0.1
-generated: "2026-12-19T02:51:42.606790727Z"
+generated: "2026-12-27T09:54:28.819797871Z"
